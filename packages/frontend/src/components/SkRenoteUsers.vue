@@ -4,185 +4,77 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="renotes.length > 0" :class="$style.root">
-	<div :class="$style.header">
-		<i class="ti ti-repeat" aria-hidden="true"></i>
+<div v-if="renotes.length > 0" :class="$style.root" role="group" :aria-label="i18n.tsx._notification.renotedBySomeUsers({ n: renotes.length })">
+	<div :class="$style.icon"><i class="ti ti-repeat" aria-hidden="true"></i></div>
+	<div :class="$style.body">
+		<div :class="$style.label">{{ i18n.tsx._notification.renotedBySomeUsers({ n: renotes.length }) }}</div>
 		<div :class="$style.avatars">
-			<MkA
-				v-for="renote in previewRenotes"
-				:key="renote.id"
-				v-user-preview="renote.userId"
-				:to="userPage(renote.user)"
+			<MkAvatar
+				v-for="renote in renotes"
+				:key="renote.userId"
+				:class="$style.avatar"
+				:user="renote.user"
 				:aria-label="renote.user.name ?? renote.user.username"
-				:class="$style.avatarLink"
-			>
-				<MkAvatar :user="renote.user" :class="$style.avatar"/>
-			</MkA>
+				link
+				preview
+			/>
 		</div>
-		<button
-			type="button"
-			class="_button"
-			:class="$style.toggle"
-			:aria-expanded="expanded"
-			:aria-controls="listId"
-			:aria-label="countLabel"
-			@click="expanded = !expanded"
-		>
-			<I18n :src="i18n.ts.groupedRenotesCount" tag="span" :class="$style.countText">
-				<template #count>{{ renotes.length }}</template>
-			</I18n>
-			<i :class="['ti', expanded ? 'ti-chevron-up' : 'ti-chevron-down']" aria-hidden="true"></i>
-		</button>
 	</div>
-
-	<ul v-if="expanded" :id="listId" :class="$style.list">
-		<li v-for="renote in renotes" :key="renote.id" :class="$style.listItem">
-			<MkA v-user-preview="renote.userId" :to="userPage(renote.user)" :class="$style.userLink">
-				<MkAvatar :user="renote.user" :class="$style.listAvatar"/>
-				<MkUserName :user="renote.user" :nowrap="false" :class="$style.username"/>
-			</MkA>
-			<MkA :to="`/notes/${renote.id}`" :class="$style.timeLink">
-				<MkTime :time="renote.createdAt"/>
-			</MkA>
-		</li>
-	</ul>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useId } from 'vue';
-import * as Misskey from 'misskey-js';
+import type * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
-import { userPage } from '@/filters/user.js';
 
-const props = defineProps<{
+defineProps<{
 	renotes: Misskey.entities.Note[];
 }>();
-
-const expanded = ref(false);
-const listId = `renote-users-${useId()}`;
-const previewRenotes = computed(() => props.renotes.slice(0, 3));
-const countLabel = computed(() => i18n.tsx.groupedRenotesCount({ count: props.renotes.length }));
 </script>
 
 <style lang="scss" module>
 .root {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
 	box-sizing: border-box;
 	min-width: 0;
 	max-width: 100%;
 	padding: 16px 32px 8px;
 }
 
-.header {
-	display: flex;
-	align-items: center;
-	gap: 6px;
+.icon {
+	display: grid;
+	place-items: center;
+	flex: 0 0 32px;
+	height: 32px;
+	border-radius: var(--MI-radius-full);
+	background: #36d298;
+	color: #fff;
+	font-size: 15px;
+}
+
+.body {
+	flex: 1;
 	min-width: 0;
-	max-width: 100%;
-	color: var(--MI_THEME-renote);
+}
+
+.label {
 	font-size: 0.9em;
+	overflow-wrap: anywhere;
 }
 
 .avatars {
 	display: flex;
-	flex: 0 0 auto;
-	align-items: center;
-}
-
-.avatarLink {
-	display: block;
-	width: 20px;
-	height: 20px;
-	margin-right: -4px;
-	border: 1px solid var(--MI_THEME-panel);
-	border-radius: 50%;
-	overflow: hidden;
-
-	&:last-child {
-		margin-right: 0;
-	}
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
 }
 
 .avatar {
-	display: block;
-	width: 100%;
-	height: 100%;
-}
-
-.toggle {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 100%;
-	padding: 2px 4px;
-	border-radius: 4px;
-	color: inherit;
-	text-align: left;
-
-	&:hover {
-		background: var(--MI_THEME-panelHighlight);
-	}
-
-	> i {
-		flex: 0 0 auto;
-	}
-}
-
-.countText {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.list {
-	display: grid;
-	gap: 2px;
-	margin: 6px 0 0;
-	padding: 0;
-	list-style: none;
-}
-
-.listItem {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	min-width: 0;
-	padding: 3px 4px;
-	border-radius: 4px;
-
-	&:hover {
-		background: var(--MI_THEME-panelHighlight);
-	}
-}
-
-.userLink {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-}
-
-.listAvatar {
-	flex: 0 0 auto;
-	width: 22px;
-	height: 22px;
-}
-
-.username {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-
-.timeLink {
-	flex: 0 0 auto;
-	font-size: 0.85em;
-	white-space: nowrap;
+	flex: 0 0 38px;
+	width: 38px;
+	height: 38px;
 }
 
 @container (max-width: 580px) {

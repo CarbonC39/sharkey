@@ -4,17 +4,15 @@
  */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, within } from '@testing-library/vue';
+import { cleanup, render } from '@testing-library/vue';
 import type * as Misskey from 'misskey-js';
 import SkRenoteUsers from '@/components/SkRenoteUsers.vue';
 
 vi.mock('@/i18n.js', () => ({
 	i18n: {
-		ts: { groupedRenotesCount: '{count} 人转发' },
-		tsx: { groupedRenotesCount: ({ count }: { count: number }) => `${count} 人转发` },
+		tsx: { _notification: { renotedBySomeUsers: ({ n }: { n: number }) => `${n} 人转发` } },
 	},
 }));
-vi.mock('@/filters/user.js', () => ({ userPage: (user: { username: string }) => `/@${user.username}` }));
 
 const renotes = ['alice', 'bob', 'carol', 'dave'].map(username => ({
 	id: `renote-${username}`,
@@ -29,11 +27,10 @@ function renderUsers(notes = renotes) {
 		global: {
 			directives: { 'user-preview': {} },
 			stubs: {
-				MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
-				MkAvatar: { template: '<img alt="">' },
-				MkUserName: { props: ['user'], template: '<span>{{ user.name }}</span>' },
-				MkTime: { props: ['time'], template: '<time>{{ time }}</time>' },
-				I18n: { template: '<span><slot name="count"/> 人转发</span>' },
+				MkAvatar: {
+					props: { user: Object, link: Boolean, preview: Boolean },
+					template: '<a :href="`/@${user.username}`" :data-preview="preview" :data-link="link"><img alt=""></a>',
+				},
 			},
 		},
 	});
@@ -42,33 +39,31 @@ function renderUsers(notes = renotes) {
 afterEach(cleanup);
 
 describe('grouped renote authors', () => {
-	test('previews three authors and expands every author with profile and renote links', async () => {
+	test('shows every author as a profile link without an expansion step', () => {
 		const view = renderUsers();
-		const toggle = view.getByRole('button', { name: '4 人转发' });
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		expect(view.container.querySelectorAll('img')).toHaveLength(3);
-		expect(view.queryByRole('list')).toBeNull();
-
-		await fireEvent.click(toggle);
-		expect(toggle.getAttribute('aria-expanded')).toBe('true');
-		expect(view.getByRole('list').id).toBe(toggle.getAttribute('aria-controls'));
-		expect(view.getAllByRole('listitem')).toHaveLength(4);
+		expect(view.getByRole('group', { name: '4 人转发' })).toBeTruthy();
+		expect(view.queryByRole('button')).toBeNull();
+		expect(view.container.querySelectorAll('img')).toHaveLength(4);
 		for (const renote of renotes) {
-			expect(within(view.getByRole('list')).getByRole('link', { name: renote.user.name! }).getAttribute('href')).toBe(`/@${renote.user.username}`);
-			expect(view.container.querySelector(`a[href="/notes/${renote.id}"]`)).not.toBeNull();
+			const link = view.getByRole('link', { name: renote.user.name! });
+			expect(link.getAttribute('href')).toBe(`/@${renote.user.username}`);
+			expect(link.getAttribute('data-preview')).toBe('true');
+			expect(link.getAttribute('data-link')).toBe('true');
 		}
-
-		await fireEvent.click(toggle);
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		expect(view.queryByRole('list')).toBeNull();
 	});
 
-	test('updates the count and expanded authors when a renote is removed', async () => {
+	test('updates the count and visible avatars when a renote is removed', async () => {
 		const view = renderUsers();
-		await fireEvent.click(view.getByRole('button'));
 		await view.rerender({ renotes: renotes.slice(1) });
-		expect(view.getByRole('button', { name: '3 人转发' }).getAttribute('aria-expanded')).toBe('true');
-		expect(view.getAllByRole('listitem')).toHaveLength(3);
-		expect(view.queryByText('alice')).toBeNull();
+		expect(view.getByRole('group', { name: '3 人转发' })).toBeTruthy();
+		expect(view.getAllByRole('link')).toHaveLength(3);
+		expect(view.queryByRole('link', { name: 'alice' })).toBeNull();
+	});
+
+	test('hides the header when the last renote is removed', async () => {
+		const view = renderUsers();
+		await view.rerender({ renotes: [] });
+		expect(view.queryByRole('group')).toBeNull();
+		expect(view.queryByRole('link')).toBeNull();
 	});
 });

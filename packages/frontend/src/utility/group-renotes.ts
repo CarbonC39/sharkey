@@ -14,6 +14,10 @@ export type GroupedNote = {
 
 type NoteWithAdMarker = Misskey.entities.Note & { _shouldInsertAd_?: boolean };
 
+// Like Phanpy's boost deduplication, bound the number of distinct boosted
+// targets remembered. Duplicate boosts do not renew a target's position.
+export const RENOTE_GROUP_LIMIT = 100;
+
 export function groupRenotes(notes: readonly Misskey.entities.Note[], enabled: boolean): GroupedNote[] {
 	if (!enabled) {
 		return notes.map(note => ({
@@ -24,20 +28,42 @@ export function groupRenotes(notes: readonly Misskey.entities.Note[], enabled: b
 		}));
 	}
 
-	const groups = new Map<string, GroupedNote>();
+	const groups: GroupedNote[] = [];
+	const groupsByTarget = new Map<string, GroupedNote>();
+	const recentBoosts = new Set<string>();
+	const unboostedPositions = new Map<string, number>();
+	let boostPosition = 0;
 	for (const note of notes) {
 		const isRenote = Misskey.note.isPureRenote(note);
 		const id = isRenote ? note.renote.id : note.id;
+		if (isRenote && !recentBoosts.has(id)) {
+			boostPosition++;
+			const originalPosition = unboostedPositions.get(id);
+			if (originalPosition !== undefined && boostPosition - originalPosition > RENOTE_GROUP_LIMIT) {
+				groupsByTarget.delete(id);
+			}
+			unboostedPositions.delete(id);
+			recentBoosts.add(id);
+			if (recentBoosts.size > RENOTE_GROUP_LIMIT) {
+				const oldest = recentBoosts.values().next().value!;
+				recentBoosts.delete(oldest);
+				groupsByTarget.delete(oldest);
+				unboostedPositions.delete(oldest);
+			}
+		}
 		const shouldInsertAd = (note as NoteWithAdMarker)._shouldInsertAd_ === true;
-		const group = groups.get(id);
+		const group = groupsByTarget.get(id);
 
 		if (group == null) {
-			groups.set(id, {
-				id,
+			const entry = {
+				id: note.id,
 				note,
 				renotes: isRenote ? [note] : [],
 				shouldInsertAd,
-			});
+			};
+			groups.push(entry);
+			groupsByTarget.set(id, entry);
+			if (!isRenote) unboostedPositions.set(id, boostPosition);
 			continue;
 		}
 
@@ -47,5 +73,5 @@ export function groupRenotes(notes: readonly Misskey.entities.Note[], enabled: b
 		}
 	}
 
-	return [...groups.values()];
+	return groups;
 }
