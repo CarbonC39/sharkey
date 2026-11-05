@@ -4256,6 +4256,18 @@ export interface Locale extends ILocale {
      */
     "collapseRenotesDescription": string;
     /**
+     * リノートをまとめて表示
+     */
+    "groupRenotes": string;
+    /**
+     * 同じノートのリノートを1件にまとめ、リノートしたユーザーを表示します。
+     */
+    "groupRenotesDescription": string;
+    /**
+     * {count}人がリノート
+     */
+    "groupedRenotesCount": ParameterizedString<"count">;
+    /**
      * サーバー内部エラー
      */
     "internalServerError": string;

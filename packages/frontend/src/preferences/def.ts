@@ -132,6 +132,9 @@ export const PREF_DEF = {
 	collapseRenotes: {
 		default: false,
 	},
+	groupRenotes: {
+		default: true,
+	},
 	menu: {
 		default: [
 			'notifications',

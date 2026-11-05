@@ -24,7 +24,8 @@ Displays a note in the Sharkey style. Used to show the "main" note in a given co
 		<Mfm :text="getNoteSummary(appearNote.reply)" :plain="true" :nowrap="true" :author="appearNote.reply.user" :nyaize="'respect'" :class="$style.collapsedInReplyToText" @click="inReplyToCollapsed = false"/>
 	</div>
 	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
-	<div v-if="isRenote" :class="$style.renote">
+	<SkRenoteUsers v-if="renotes && (renotes.length > 1 || (!isRenote && renotes.length > 0))" :renotes="renotes" :class="$style.groupedRenotes"/>
+	<div v-else-if="isRenote" :class="$style.renote">
 		<div v-if="note.channel" :class="$style.colorBar" :style="{ background: note.channel.color }"></div>
 		<MkAvatar :class="$style.renoteAvatar" :user="note.user" link preview/>
 		<i class="ti ti-repeat" style="margin-right: 4px;"></i>
@@ -228,6 +229,7 @@ import { setupNoteViewInterruptors } from '@/plugin.js';
 import { DI } from '@/di.js';
 import { useRouter } from '@/router.js';
 import SkMutedNote from '@/components/SkMutedNote.vue';
+import SkRenoteUsers from '@/components/SkRenoteUsers.vue';
 import SkNoteTranslation from '@/components/SkNoteTranslation.vue';
 import { getSelfNoteIds } from '@/utility/get-self-note-ids.js';
 import { extractPreviewUrls } from '@/utility/extract-preview-urls.js';
@@ -236,6 +238,7 @@ import MkNoteSub from '@/components/MkNoteSub.vue';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
+	renotes?: Misskey.entities.Note[];
 	pinned?: boolean;
 	mock?: boolean;
 	withHardMute?: boolean;
@@ -948,6 +951,10 @@ function emitUpdReaction(emoji: string, delta: number) {
 
 .replyTo {
 	padding-bottom: 0;
+}
+
+.groupedRenotes + .article {
+	padding-top: 8px;
 }
 
 .renote {
