@@ -9,6 +9,7 @@ Displays a note with either Misskey or Sharkey style, based on user preference.
 <XNote
 	ref="rootEl"
 	:note="note"
+	:renotes="renotes"
 	:pinned="pinned"
 	:mock="mock"
 	:withHardMute="withHardMute"
@@ -40,6 +41,7 @@ defineExpose({ rootEl });
 
 const props = defineProps<{
 	note: Misskey.entities.Note;
+	renotes?: Misskey.entities.Note[];
 	pinned?: boolean;
 	mock?: boolean;
 	withHardMute?: boolean;

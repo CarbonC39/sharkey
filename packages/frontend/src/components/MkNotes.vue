@@ -7,11 +7,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkPagination ref="pagingComponent" :pagination="pagination" :disableAutoLoad="disableAutoLoad">
 	<template #empty><MkResult type="empty" :text="i18n.ts.noNotes"/></template>
 
-	<template #default="{ items: notes }">
+	<template #default>
 		<div :class="[$style.root, { [$style.noGap]: noGap, '_gaps': !noGap, [$style.reverse]: pagination.reversed }]">
-			<template v-for="(note, i) in notes" :key="note.id">
-				<DynamicNote :class="$style.note" :note="note as Misskey.entities.Note" :withHardMute="true" :data-scroll-anchor="note.id" @expandMute="n => emit('expandMute', n)"/>
-				<MkAd v-if="note._shouldInsertAd_" :preferForms="['horizontal', 'horizontal-big']" :class="$style.ad"/>
+			<template v-for="group in groupedNotes" :key="group.note.id">
+				<DynamicNote :class="$style.note" :note="group.note" :renotes="group.renotes" :withHardMute="true" :data-scroll-anchor="group.id" @expandMute="n => emit('expandMute', n)"/>
+				<MkAd v-if="group.shouldInsertAd" :preferForms="['horizontal', 'horizontal-big']" :class="$style.ad"/>
 			</template>
 		</div>
 	</template>
@@ -25,6 +25,7 @@ import type { Paging } from '@/components/MkPagination.vue';
 import DynamicNote from '@/components/DynamicNote.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
+import { useGroupedNotes } from '@/use/use-grouped-notes.js';
 
 const props = defineProps<{
 	pagination: Paging;
@@ -33,6 +34,7 @@ const props = defineProps<{
 }>();
 
 const pagingComponent = useTemplateRef('pagingComponent');
+const groupedNotes = useGroupedNotes(pagingComponent);
 
 defineExpose({
 	pagingComponent,

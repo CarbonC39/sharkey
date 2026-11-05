@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkPagination v-if="paginationQuery" ref="pagingComponent" :pagination="paginationQuery" @queue="emit('queue', $event)">
 		<template #empty><MkResult type="empty" :text="i18n.ts.noNotes"/></template>
 
-		<template #default="{ items: notes }">
+		<template #default>
 			<SkTransitionGroup
 				:class="[$style.root, { [$style.noGap]: noGap, '_gaps': !noGap, [$style.reverse]: paginationQuery.reversed }]"
 				:enterActiveClass="$style.transition_x_enterActive"
@@ -18,9 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:moveClass="$style.transition_x_move"
 				tag="div"
 			>
-				<div v-for="(note, i) in notes" :key="note.id" :class="{ '_gaps': !noGap }">
-					<DynamicNote :class="$style.note" :note="note as Misskey.entities.Note" :withHardMute="true" :data-scroll-anchor="note.id"/>
-					<MkAd v-if="note._shouldInsertAd_" :preferForms="['horizontal', 'horizontal-big']" :class="$style.ad"/>
+				<div v-for="group in groupedNotes" :key="group.id" :class="{ '_gaps': !noGap }">
+					<DynamicNote :key="group.note.id" :class="$style.note" :note="group.note" :renotes="group.renotes" :withHardMute="true" :data-scroll-anchor="group.id"/>
+					<MkAd v-if="group.shouldInsertAd" :preferForms="['horizontal', 'horizontal-big']" :class="$style.ad"/>
 				</div>
 			</SkTransitionGroup>
 		</template>
@@ -43,6 +43,7 @@ import DynamicNote from '@/components/DynamicNote.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
 import SkTransitionGroup from '@/components/SkTransitionGroup.vue';
+import { useGroupedNotes } from '@/use/use-grouped-notes.js';
 
 const props = withDefaults(defineProps<{
 	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
@@ -86,6 +87,7 @@ type TimelineQueryType = {
 };
 
 const pagingComponent = useTemplateRef('pagingComponent');
+const groupedNotes = useGroupedNotes(pagingComponent);
 
 let tlNotesCount = 0;
 
