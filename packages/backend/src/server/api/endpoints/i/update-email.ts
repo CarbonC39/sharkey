@@ -115,6 +115,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				emailVerified: false,
 				emailVerifyCode: null,
 			});
+			await this.internalEventService.emit('updateUserProfile', {
+				userId: me.id,
+				keys: ['email', 'emailVerified', 'emailVerifyCode'],
+			});
 
 			const iObj = await this.userEntityService.pack(me, me, {
 				schema: 'MeDetailed',

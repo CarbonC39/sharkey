@@ -790,8 +790,8 @@ export class CacheService implements OnApplicationShutdown {
 		}
 
 		// Update the profile cache for local events only
-		// (isLocal may be undefined for local events, but will *always* be true for remote ones)
-		if (ctx.isLocal !== true) {
+		// isLocal may be undefined for local events, but is always false for remote ones.
+		if (ctx.isLocal !== false) {
 			await this.userProfileCache.delete(body.userId);
 		}
 	}
