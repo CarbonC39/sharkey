@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import * as Misskey from 'misskey-js';
-import { groupRenotes } from '@/utility/group-renotes.js';
+import { groupRenotes, RENOTE_GROUP_LIMIT } from '@/utility/group-renotes.js';
 
 function makeNote(id: string, userId: string, options: Record<string, unknown> = {}): Misskey.entities.Note {
 	return {
@@ -42,8 +42,8 @@ describe('groupRenotes', () => {
 
 		const groups = groupRenotes([firstAlice, targetB, bob, secondAlice, originalA], true);
 
-		expect(groups.map(group => group.id)).toEqual(['target-a', 'target-b']);
-		expect(groups[0]).toMatchObject({ id: 'target-a', note: firstAlice, renotes: [firstAlice, bob] });
+		expect(groups.map(group => group.id)).toEqual(['renote-a1', 'target-b']);
+		expect(groups[0]).toMatchObject({ id: 'renote-a1', note: firstAlice, renotes: [firstAlice, bob] });
 		expect(groups[1]).toMatchObject({ id: 'target-b', note: targetB, renotes: [] });
 	});
 
@@ -108,5 +108,52 @@ describe('groupRenotes', () => {
 		expect(notes).toEqual(before);
 		expect(renote).not.toHaveProperty('_shouldInsertAd_');
 		expect(original).not.toHaveProperty('renotes');
+	});
+
+	test('merges across ordinary posts while the target remains among 100 boosted targets', () => {
+		const first = makeRenote('first', 'alice', 'target');
+		const otherBoosts = Array.from({ length: RENOTE_GROUP_LIMIT - 1 }, (_, i) => makeRenote(`boost-${i}`, 'bob', `target-${i}`));
+		const ordinaryPosts = Array.from({ length: 150 }, (_, i) => makeNote(`ordinary-${i}`, 'author'));
+		const last = makeRenote('last', 'carol', 'target');
+		const groups = groupRenotes([first, ...otherBoosts, ...ordinaryPosts, last], true);
+		expect(groups[0].renotes).toEqual([first, last]);
+		expect(groups).toHaveLength(RENOTE_GROUP_LIMIT + ordinaryPosts.length);
+	});
+
+	test('uses the boost scope rather than elapsed time or the target publication date', () => {
+		const first = makeRenote('first', 'alice', 'target', { createdAt: '2026-11-04T12:00:00Z' });
+		const older = makeRenote('older', 'bob', 'target', { createdAt: '2026-10-01T12:00:00Z' });
+		const groups = groupRenotes([first, older], true);
+		expect(groups).toHaveLength(1);
+		expect(groups[0].renotes).toEqual([first, older]);
+	});
+
+	test('shows a new group when a target falls outside the 100-target memory', () => {
+		const first = makeRenote('first', 'alice', 'target');
+		const otherBoosts = Array.from({ length: RENOTE_GROUP_LIMIT }, (_, i) => makeRenote(`boost-${i}`, 'bob', `target-${i}`));
+		const last = makeRenote('last', 'carol', 'target');
+		const groups = groupRenotes([first, ...otherBoosts, last], true);
+		expect(groups[0].renotes).toEqual([first]);
+		expect(groups.at(-1)?.renotes).toEqual([last]);
+		expect(new Set(groups.map(group => group.id)).size).toBe(groups.length);
+	});
+
+	test('repeated boosts do not renew the scope and keep distant groups separate', () => {
+		const first = makeRenote('first', 'alice', 'target');
+		const otherBoosts = Array.from({ length: RENOTE_GROUP_LIMIT }, (_, i) => makeRenote(`boost-${i}`, 'bob', `target-${i}`));
+		const repeated = makeRenote('repeated', 'carol', 'target');
+		const last = makeRenote('last', 'dave', 'target');
+		const groups = groupRenotes([first, ...otherBoosts.slice(0, -1), repeated, otherBoosts.at(-1)!, last], true);
+		expect(groups[0].renotes).toEqual([first, repeated]);
+		expect(groups.at(-1)?.renotes).toEqual([last]);
+	});
+
+	test('does not merge a distant original with its first boost after 100 other targets', () => {
+		const original = makeNote('original', 'alice');
+		const otherBoosts = Array.from({ length: RENOTE_GROUP_LIMIT }, (_, i) => makeRenote(`boost-${i}`, 'bob', `target-${i}`));
+		const last = makeRenote('last', 'carol', original.id);
+		const groups = groupRenotes([original, ...otherBoosts, last], true);
+		expect(groups[0].renotes).toEqual([]);
+		expect(groups.at(-1)?.renotes).toEqual([last]);
 	});
 });

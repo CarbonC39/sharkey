@@ -4260,13 +4260,9 @@ export interface Locale extends ILocale {
      */
     "groupRenotes": string;
     /**
-     * 同じノートのリノートを1件にまとめ、リノートしたユーザーを表示します。
+     * 直近100件のリノート対象の範囲内で同じノートのリノートをまとめ、リノートしたユーザーのアイコンを表示します。
      */
     "groupRenotesDescription": string;
-    /**
-     * {count}人がリノート
-     */
-    "groupedRenotesCount": ParameterizedString<"count">;
     /**
      * サーバー内部エラー
      */
