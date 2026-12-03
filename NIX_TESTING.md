@@ -1,16 +1,16 @@
 # Nix backend test environment
 
 This repository provides a reproducible Nix development shell for the Node.js
-22 toolchain and backend test dependencies. The flake pins nixpkgs through
+26 toolchain and backend test dependencies. The flake pins nixpkgs through
 `flake.lock`; Corepack resolves the exact `pnpm` version declared by the root
-`package.json` (`10.26.2`).
+`package.json`.
 
 ## Enter the shell
 
 ```bash
 nix develop
-node --version       # v22.x
-pnpm --version       # 10.26.2
+node --version       # v26.x
+pnpm --version       # version pinned in package.json
 ```
 
 The shell includes PostgreSQL 17, Redis, Git, GCC, GNU Make, pkg-config,
@@ -86,6 +86,11 @@ git submodule update --init --depth=1
 pnpm install --frozen-lockfile
 ```
 
+After updating from the Node 22 shell, exit the old shell and enter
+`nix develop` again before installing dependencies. If startup reports a
+`NODE_MODULE_VERSION` mismatch for `re2`, run
+`(cd packages/backend && pnpm rb re2)` inside the Node 26 shell.
+
 ## Local frontend/backend development
 
 The repository's plain `pnpm dev` command expects a user-created
@@ -155,14 +160,14 @@ pnpm --filter backend jest
 The current checkout has been verified with:
 
 - `nix flake check --all-systems --no-build` passing.
-- `nix develop` providing Node.js `v22.22.2`, pnpm `10.26.2`, PostgreSQL
-  `17.10`, and Redis `8.6.4`.
+- `nix develop` providing Node.js `v26.14.0`, pnpm `11.17.0`, PostgreSQL
+  `17.12`, and Redis `8.8.4`.
 - `re2` and `canvas` loading successfully from the backend workspace under
   the Nix shell.
-- The ActivityPub unit selection passing 48/48 tests.
-- The remote-reaction E2E selection passing 2/2 tests via `testNamePattern`.
-  This is a targeted E2E selection and does not mean the complete E2E suite
-  has passed.
+- `sharkey-nix-test dev` migrating an isolated database and serving the
+  application, `/api/meta`, and the proxied Vite entry point.
+- `sharkey-nix-test unit` passing 15 focused tests for streaming and account
+  updates after creating and migrating the isolated test database.
 
 E2E tests still require the normal Sharkey build steps performed by
 `packages/backend`'s `test:e2e` script, and tests that contact external

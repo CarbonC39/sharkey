@@ -1,7 +1,7 @@
 {
   description = "Sharkey development and backend test environment";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
   outputs = { nixpkgs, ... }:
     let
@@ -21,11 +21,12 @@
       devShells = forEachSystem (system:
         let
           pkgs = import nixpkgs { inherit system; };
+          nodejs = pkgs.nodejs_26;
 
-          # Corepack resolves the exact pnpm version in package.json. This
-          # wrapper keeps that behavior while using the Nix-provided Node.js.
+          # Run pnpm on the same Node.js version as the dev shell, including
+          # when pnpm builds native dependencies during installation.
           pnpmCorepack = pkgs.writeShellScriptBin "pnpm" ''
-            exec ${pkgs.corepack}/bin/corepack pnpm "$@"
+            exec ${nodejs}/bin/node ${pkgs.corepack}/bin/corepack pnpm "$@"
           '';
           testServices = pkgs.writeShellScriptBin "sharkey-nix-test" ''
             set -e
@@ -35,9 +36,10 @@
         in {
           default = pkgs.mkShell {
             packages = [
-              pkgs.nodejs_22
-              pkgs.corepack
+              nodejs
+              # Corepack also provides its own pnpm shim, with a different Node.js.
               pnpmCorepack
+              pkgs.corepack
               testServices
               pkgs.git
               pkgs.gnumake
