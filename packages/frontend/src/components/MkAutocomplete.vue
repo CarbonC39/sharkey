@@ -235,10 +235,9 @@ function exec() {
 			return;
 		}
 
-		// A bare @username resolves locally. A second @ opts in to remote search.
 		const query = props.q;
-		const [username, host = '.'] = query.split('@');
-		const cacheKey = `autocomplete:user:${username}@${host}`;
+		const [username, host] = query.split('@');
+		const cacheKey = `autocomplete:user:${query}`;
 		const cache = sessionStorage.getItem(cacheKey);
 
 		if (cache) {
