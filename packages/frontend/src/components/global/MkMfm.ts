@@ -229,15 +229,12 @@ export default function MkMfm(props: MfmProps, { emit }: { emit: SetupContext<Mf
 						}, genEl(token.children, scale));
 					}
 					case 'rainbow': {
-						if (!useAnim) {
-							return h('span', {
-								class: '_mfm_rainbow_fallback_',
-							}, genEl(token.children, scale));
-						}
 						const speed = validTime(token.props.args.speed) ?? '1s';
 						const delay = validTime(token.props.args.delay) ?? '0s';
-						style = `animation: mfm-rainbow ${speed} linear infinite; animation-delay: ${delay};`;
-						break;
+						return h('span', {
+							class: useAnim ? '_mfm_rainbow_animated_' : '_mfm_rainbow_fallback_',
+							style: useAnim ? `animation-duration: ${speed}; animation-delay: ${delay};` : undefined,
+						}, genEl(token.children, scale));
 					}
 					case 'sparkle': {
 						if (!useAnim) {
@@ -280,15 +277,20 @@ export default function MkMfm(props: MfmProps, { emit }: { emit: SetupContext<Mf
 							y = true;
 						}
 
+						const speed = token.props.args.speed;
+						const duration = typeof speed === 'string' && /^\d+(?:\.\d+)?$/.test(speed) ? `${speed}s` : validTime(speed);
 						return h(CkFollowMouse, {
 							x: x,
 							y: y,
-							speed: validTime(token.props.args.speed) ?? '0.1s',
+							speed: duration ?? '0.1s',
 							rotateByVelocity: !!token.props.args.rotateByVelocity,
 						}, genEl(token.children, scale));
 					}
 					case 'position': {
-						if (!prefer.s.advancedMfm) break;
+						if (!prefer.s.advancedMfm) {
+							style = '';
+							break;
+						}
 						const x = safeParseFloat(token.props.args.x) ?? 0;
 						const y = safeParseFloat(token.props.args.y) ?? 0;
 						style = `transform: translateX(${x}em) translateY(${y}em);`;

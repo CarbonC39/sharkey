@@ -40,9 +40,6 @@ export const MFM_PICKER_ITEMS: MfmPickerItem[] = [
 	{ id: 'inlineCode', labelKey: 'inlineCode', category: 'markdown', icon: 'ph-code ph-bold ph-lg', searchTerms: ['code', 'inline', '`'], template: { type: 'wrap', before: '`', after: '`', placeholder: 'code' } },
 	{ id: 'blockCode', labelKey: 'blockCode', category: 'markdown', icon: 'ph-code-block ph-bold ph-lg', searchTerms: ['code', 'block', '```'], template: { type: 'block', before: '```\n', after: '\n```' } },
 
-	{ id: 'mention', labelKey: 'mention', category: 'basic', icon: 'ph-at ph-bold ph-lg', searchTerms: ['mention', '@'], template: { type: 'wrap', before: '@', after: '', placeholder: 'username' } },
-	{ id: 'hashtag', labelKey: 'hashtag', category: 'basic', icon: 'ph-hash ph-bold ph-lg', searchTerms: ['hashtag', '#'], template: { type: 'wrap', before: '#', after: '', placeholder: 'hashtag' } },
-	{ id: 'emoji', labelKey: 'emoji', category: 'basic', icon: 'ph-smiley ph-bold ph-lg', searchTerms: ['emoji', ':emoji:'], template: { type: 'wrap', before: ':', after: ':', placeholder: 'emoji' } },
 	{ id: 'small', labelKey: 'small', category: 'basic', icon: 'ph-text-aa ph-bold ph-lg', searchTerms: ['small', '<small>'], template: { type: 'wrap', before: '<small>', after: '</small>' } },
 	{ id: 'inlineMath', labelKey: 'inlineMath', category: 'basic', icon: 'ph-math-operations ph-bold ph-lg', searchTerms: ['math', 'katex', '\\(\\)'], template: { type: 'wrap', before: '\\(', after: '\\)', placeholder: 'x' } },
 	{ id: 'blockMath', labelKey: 'blockMath', category: 'basic', icon: 'ph-function ph-bold ph-lg', searchTerms: ['math', 'katex', '\\[\\]'], template: { type: 'wrap', before: '\\[', after: '\\]', placeholder: 'x' } },
@@ -110,7 +107,7 @@ export const MFM_PICKER_ITEMS: MfmPickerItem[] = [
 	{ id: 'followMouse', labelKey: 'followMouse', category: 'advanced', icon: 'ph-mouse ph-bold ph-lg', searchTerms: ['followmouse', 'mouse', 'pointer'], template: { type: 'function', name: 'followmouse' }, parameterPresets: [
 		{ label: 'X axis', labelKey: 'horizontal', params: ['x'] }, { label: 'Y axis', labelKey: 'vertical', params: ['y'] },
 		{ label: 'X + Y axes', params: ['x', 'y'] }, { label: 'Rotate by velocity', params: ['x', 'y', 'rotateByVelocity'] },
-		{ label: 'speed = 0.4', params: ['x', 'y', 'speed=0.4'] },
+		{ label: 'speed = 0.4s', params: ['x', 'y', 'speed=0.4s'] },
 	] },
 	{ id: 'ruby', labelKey: 'ruby', category: 'advanced', icon: 'ph-translate ph-bold ph-lg', searchTerms: ['ruby', 'furigana'], template: { type: 'ruby' } },
 ];
@@ -206,23 +203,25 @@ export function insertMfm(
 		}
 		case 'ruby': {
 			const base = selected || 'text';
+			const rubyBase = /\s/.test(base) ? `$[group ${base}]` : base;
 			const reading = 'reading';
 			const before = '$[ruby ';
-			inserted = `${before}${base} ${reading}]`;
+			inserted = `${before}${rubyBase} ${reading}]`;
 			if (selected === '') {
 				relativeStart = before.length;
 				relativeEnd = relativeStart + base.length;
 			} else {
 				keepEditableSelection = true;
-				relativeStart = before.length + base.length + 1;
+				relativeStart = before.length + rubyBase.length + 1;
 				relativeEnd = relativeStart + reading.length;
 			}
 			break;
 		}
 		case 'timestamp': {
-			const content = selected || String(Math.floor(now / 1000));
+			const content = /^-?\d+$/.test(selected) ? selected : String(Math.floor(now / 1000));
 			const before = '$[unixtime ';
 			inserted = `${before}${content}]`;
+			keepEditableSelection = true;
 			relativeStart = before.length;
 			relativeEnd = relativeStart + content.length;
 			break;

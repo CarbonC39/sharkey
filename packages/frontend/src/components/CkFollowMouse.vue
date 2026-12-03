@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <span ref="container" :class="$style.root">
-	<span ref="el" :class="$style.inner" style="position: absolute">
+	<span ref="el" :class="$style.inner">
 		<slot></slot>
 	</span>
 </span>
@@ -38,16 +38,16 @@ let lastX = 0;
 let lastY = 0;
 let oldAngle = 0;
 
-function lerp(a, b, alpha) {
+function lerp(a: number, b: number, alpha: number) {
 	return a + alpha * (b - a);
 }
 
 const updatePosition = (mouseEvent: MouseEvent) => {
 	if (el.value && container.value) {
 		const containerRect = container.value.getBoundingClientRect();
-		const newX = mouseEvent.clientX - containerRect.left;
-		const newY = mouseEvent.clientY - containerRect.top;
-		let transform = `translate(calc(${props.x ? newX : 0}px - 50%), calc(${props.y ? newY : 0}px - 50%))`;
+		const newX = mouseEvent.clientX - containerRect.left - containerRect.width / 2;
+		const newY = mouseEvent.clientY - containerRect.top - containerRect.height / 2;
+		let transform = `translate(${props.x ? newX : 0}px, ${props.y ? newY : 0}px)`;
 		if (props.rotateByVelocity) {
 			const deltaX = newX - lastX;
 			const deltaY = newY - lastY;
@@ -77,10 +77,10 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .root {
-	position: relative;
 	display: inline-block;
 }
 .inner {
+	display: inline-block;
 	transform-origin: center center;
 }
 </style>

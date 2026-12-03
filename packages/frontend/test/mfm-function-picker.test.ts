@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { parse } from 'mfm-js';
 import { assert, describe, test } from 'vitest';
 import { findMfmPickerItem, insertMfm, MFM_PICKER_ITEMS, searchMfmPickerItems } from '@/utility/mfm-function-picker.js';
 
 const CHEATSHEET_ITEMS = [
-	'mention', 'hashtag', 'link', 'emoji', 'bold', 'small', 'quote', 'center', 'unixtime',
+	'link', 'bold', 'small', 'quote', 'center', 'unixtime',
 	'inlineCode', 'blockCode', 'inlineMath', 'blockMath', 'search', 'flip', 'font', 'x2', 'x3',
 	'x4', 'blur', 'jelly', 'tada', 'jump', 'bounce', 'spin', 'shake', 'twitch', 'rainbow',
 	'sparkle', 'rotate', 'crop', 'position', 'followMouse', 'scale', 'fade', 'foreground',
@@ -15,9 +16,27 @@ const CHEATSHEET_ITEMS = [
 ];
 
 describe('MFM function picker', () => {
-	test('covers every entry in the MFM cheatsheet', () => {
+	test('covers the formatting entries from the MFM cheatsheet', () => {
 		const ids = new Set(MFM_PICKER_ITEMS.map(item => item.id));
 		for (const id of CHEATSHEET_ITEMS) assert.ok(ids.has(id), `${id} is missing`);
+	});
+
+	test('omits entries already available in the composer toolbar', () => {
+		for (const id of ['mention', 'hashtag', 'emoji']) assert.isUndefined(findMfmPickerItem(id));
+	});
+
+	test('generates parseable MFM for every function and preset', () => {
+		for (const item of MFM_PICKER_ITEMS) {
+			if (item.template.type !== 'function') continue;
+			for (const params of [[], ...(item.parameterPresets?.map(preset => preset.params) ?? [])]) {
+				const { text } = insertMfm('Example', 0, 7, item, params);
+				const ast = parse(text);
+				assert.lengthOf(ast, 1, text);
+				const [node] = ast;
+				assert.equal(node.type, 'fn', text);
+				if (node.type === 'fn') assert.equal(node.props.name, item.template.name, text);
+			}
+		}
 	});
 
 	test('has unique item IDs and the required common Markdown entries', () => {
@@ -63,6 +82,13 @@ describe('MFM function picker', () => {
 		const item = findMfmPickerItem('ruby')!;
 		const result = insertMfm('漢字', 0, 2, item);
 		assert.equal(result.text, '$[ruby 漢字 reading]');
+		assert.equal(result.text.slice(result.selectionStart, result.selectionEnd), 'reading');
+	});
+
+	test('preserves an entire multiword ruby base', () => {
+		const item = findMfmPickerItem('ruby')!;
+		const result = insertMfm('two words', 0, 9, item);
+		assert.equal(result.text, '$[ruby $[group two words] reading]');
 		assert.equal(result.text.slice(result.selectionStart, result.selectionEnd), 'reading');
 	});
 
@@ -116,6 +142,12 @@ describe('MFM function picker', () => {
 	test('uses the supplied time for Unix time insertion', () => {
 		const item = findMfmPickerItem('unixtime')!;
 		const result = insertMfm('', 0, 0, item, [], 1_700_000_000_000);
+		assert.equal(result.text, '$[unixtime 1700000000]');
+		assert.equal(result.text.slice(result.selectionStart, result.selectionEnd), '1700000000');
+	});
+
+	test('replaces a non-numeric timestamp selection with an editable Unix timestamp', () => {
+		const result = insertMfm('today', 0, 5, findMfmPickerItem('unixtime')!, [], 1_700_000_000_000);
 		assert.equal(result.text, '$[unixtime 1700000000]');
 		assert.equal(result.text.slice(result.selectionStart, result.selectionEnd), '1700000000');
 	});

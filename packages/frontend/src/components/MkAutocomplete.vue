@@ -235,24 +235,29 @@ function exec() {
 			return;
 		}
 
-		const cacheKey = `autocomplete:user:${props.q}`;
+		// A bare @username resolves locally. A second @ opts in to remote search.
+		const query = props.q;
+		const [username, host = '.'] = query.split('@');
+		const cacheKey = `autocomplete:user:${username}@${host}`;
 		const cache = sessionStorage.getItem(cacheKey);
 
 		if (cache) {
 			users.value = JSON.parse(cache);
 			fetching.value = false;
 		} else {
-			const [username, host] = props.q.toString().split('@');
+			users.value = [];
+			fetching.value = true;
 			misskeyApi('users/search-by-username-and-host', {
 				username: username,
 				host: host,
 				limit: 10,
 				detail: false,
 			}).then(searchedUsers => {
-				users.value = searchedUsers as any[];
-				fetching.value = false;
-				// キャッシュ
 				sessionStorage.setItem(cacheKey, JSON.stringify(searchedUsers));
+				if (props.q === query) {
+					users.value = searchedUsers;
+					fetching.value = false;
+				}
 			});
 		}
 	} else if (props.type === 'hashtag') {
@@ -296,12 +301,8 @@ function exec() {
 
 		mfmTags.value = MFM_TAGS.filter(tag => tag.startsWith(props.q ?? ''));
 	} else if (props.type === 'mfmParam') {
-		if (props.q.params.at(-1) === '') {
-			mfmParams.value = MFM_PARAMS[props.q.tag] ?? [];
-			return;
-		}
-
-		mfmParams.value = MFM_PARAMS[props.q.tag].filter(param => param.startsWith(props.q.params.at(-1) ?? ''));
+		const params = Object.hasOwn(MFM_PARAMS, props.q.tag) ? MFM_PARAMS[props.q.tag] : [];
+		mfmParams.value = params.filter(param => param.startsWith(props.q.params.at(-1) ?? ''));
 	}
 }
 

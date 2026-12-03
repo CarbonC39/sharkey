@@ -12,6 +12,9 @@ import { popup } from '@/os.js';
 
 export type SuggestionType = 'user' | 'hashtag' | 'emoji' | 'mfmTag' | 'mfmParam';
 
+const mentionAtCaret = /(?<![a-z0-9_@])@((?:[a-z0-9_]+(?:@[a-z0-9.-]*)?)?)$/i;
+const mfmParamsAtCaret = /\$\[([a-z0-9]+)\.([^\s\]]*)$/i;
+
 export class Autocomplete {
 	private suggestion: {
 		x: Ref<number>;
@@ -78,14 +81,14 @@ export class Autocomplete {
 		const caretPos = Number(this.textarea.selectionStart);
 		const text = this.text.substring(0, caretPos).split('\n').pop()!;
 
-		const mentionIndex = text.lastIndexOf('@');
+		const mention = mentionAtCaret.exec(text);
 		const hashtagIndex = text.lastIndexOf('#');
 		const emojiIndex = text.lastIndexOf(':');
 		const mfmTagIndex = text.lastIndexOf('$');
-		const mfmParamIndex = text.lastIndexOf('.');
+		const mfmParams = mfmParamsAtCaret.exec(text);
 
 		const max = Math.max(
-			mentionIndex,
+			mention?.index ?? -1,
 			hashtagIndex,
 			emojiIndex,
 			mfmTagIndex);
@@ -95,33 +98,17 @@ export class Autocomplete {
 			return;
 		}
 
-		const afterLastMfmParam = text.split(/\$\[[a-zA-Z]+/).pop();
-
-		const isMention = mentionIndex !== -1;
 		const isHashtag = hashtagIndex !== -1;
-		const isMfmParam = mfmParamIndex !== -1 && afterLastMfmParam?.includes('.') && !afterLastMfmParam.includes(' ');
-		const isMfmTag = mfmTagIndex !== -1 && !isMfmParam;
+		const isMfmTag = mfmTagIndex !== -1 && !mfmParams;
 		const isEmoji = emojiIndex !== -1 && text.split(/:[\p{Letter}\p{Number}\p{Mark}_+-]+:/u).pop()!.includes(':');
 		// :ok:などを🆗にするたいおぷ
 		const isEmojiCompleteToUnicode = !isEmoji && emojiIndex === text.length - 1;
 
 		let opened = false;
 
-		if (isMention && this.onlyType.includes('user')) {
-			// ユーザのサジェスト中に@を入力すると、その位置から新たにユーザ名を取りなおそうとしてしまう
-			// この動きはリモートユーザのサジェストを阻害するので、@を検知したらその位置よりも前の@を探し、
-			// ホスト名を含むリモートのユーザ名を全て拾えるようにする
-			const mentionIndexAlt = text.lastIndexOf('@', mentionIndex - 1);
-			const username = mentionIndexAlt === -1
-				? text.substring(mentionIndex + 1)
-				: text.substring(mentionIndexAlt + 1);
-			if (username !== '' && username.match(/^[a-zA-Z0-9_@.]+$/)) {
-				this.open('user', username);
-				opened = true;
-			} else if (username === '') {
-				this.open('user', null);
-				opened = true;
-			}
+		if (mention && this.onlyType.includes('user')) {
+			this.open('user', mention[1] || null);
+			opened = true;
 		}
 
 		if (isHashtag && !opened && this.onlyType.includes('hashtag')) {
@@ -156,15 +143,12 @@ export class Autocomplete {
 			}
 		}
 
-		if (isMfmParam && !opened && this.onlyType.includes('mfmParam')) {
-			const mfmParam = text.substring(mfmParamIndex + 1);
-			if (!mfmParam.includes(' ')) {
-				this.open('mfmParam', {
-					tag: text.substring(mfmTagIndex + 2, mfmParamIndex),
-					params: mfmParam.split(','),
-				});
-				opened = true;
-			}
+		if (mfmParams && !opened && this.onlyType.includes('mfmParam')) {
+			this.open('mfmParam', {
+				tag: mfmParams[1],
+				params: mfmParams[2].split(','),
+			});
+			opened = true;
 		}
 
 		if (!opened) {
@@ -251,7 +235,9 @@ export class Autocomplete {
 			const source = this.text;
 
 			const before = source.substring(0, caret);
-			const trimmedBefore = before.substring(0, before.lastIndexOf('@'));
+			const mention = mentionAtCaret.exec(before);
+			if (!mention) return;
+			const trimmedBefore = before.substring(0, mention.index);
 			const after = source.substring(caret);
 
 			const acct = value.host === null ? value.username : `${value.username}@${toASCII(value.host)}`;
@@ -333,7 +319,9 @@ export class Autocomplete {
 			const source = this.text;
 
 			const before = source.substring(0, caret);
-			const trimmedBefore = before.substring(0, before.lastIndexOf('.'));
+			const mfmParams = mfmParamsAtCaret.exec(before);
+			if (!mfmParams) return;
+			const trimmedBefore = before.substring(0, mfmParams.index + 2 + mfmParams[1].length);
 			const after = source.substring(caret);
 
 			// 挿入
