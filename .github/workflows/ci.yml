@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - stable
+      - 'release/**'
   pull_request:
 
 concurrency:
