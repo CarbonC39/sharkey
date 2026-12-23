@@ -6213,6 +6213,10 @@ export interface Locale extends ILocale {
              */
             "description3": ParameterizedString<"link">;
             /**
+             * Browse recent public original notes based on your circle and balanced engagement.
+             */
+            "stroll": string;
+            /**
              * View one original note per followed account per time window, skipping read notes.
              */
             "dispatch": string;
@@ -6349,6 +6353,10 @@ export interface Locale extends ILocale {
          * グローバルタイムラインでは、接続している他のすべてのサーバーからの投稿を見られます。
          */
         "global": string;
+        /**
+         * Shows recent public original notes based on your circle and balanced engagement.
+         */
+        "stroll": string;
         /**
          * Shows one original note per followed account within each time window and skips notes you have already read.
          */
@@ -9975,6 +9983,10 @@ export interface Locale extends ILocale {
          */
         "global": string;
         /**
+         * Stroll
+         */
+        "stroll": string;
+        /**
          * Dispatch
          */
         "dispatch": string;
@@ -12654,6 +12666,52 @@ export interface Locale extends ILocale {
          * raw.esm.sh could not be accessed, meaning this instance's Content Security Policy is likely out of date. Please contact your instance administrators.
          */
         "cspError": string;
+    };
+    "_stroll": {
+        /**
+         * Source
+         */
+        "scope": string;
+        /**
+         * All
+         */
+        "scopeAll": string;
+        /**
+         * Federated only
+         */
+        "scopeRemote": string;
+        /**
+         * Local only
+         */
+        "scopeLocal": string;
+        /**
+         * Ranking
+         */
+        "rankingMode": string;
+        /**
+         * Balanced
+         */
+        "rankingBalanced": string;
+        /**
+         * Popular
+         */
+        "rankingPopular": string;
+        /**
+         * Time window
+         */
+        "windowDays": string;
+        /**
+         * {n} days
+         */
+        "days": ParameterizedString<"n">;
+        /**
+         * Unfollowed only
+         */
+        "unfollowedOnly": string;
+        /**
+         * Match profile language
+         */
+        "matchProfileLang": string;
     };
     "_dispatch": {
         /**

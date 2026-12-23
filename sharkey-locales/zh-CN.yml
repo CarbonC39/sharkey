@@ -210,6 +210,7 @@ _initialTutorial:
     reactDone: "通过按下「{undo}」按钮，可以取消已经添加的回应。"
   _timeline:
     description1: "Sharkey 提供多种基于使用情况的时间线（根据服务器设定的策略，一些可能不可用）。"
+    stroll: "按关联度与适度热度整理近期的公开原创帖子。"
     dispatch: "按时间段整理关注账户的原创帖子，每人一条并跳过已读。"
     bubble: "可以查看管理员们精选的已连接的服务器中的帖子。"
   _postNote:
@@ -221,6 +222,7 @@ _initialTutorial:
     title: "恭喜您，已经完成了教程🎉"
     description: "这里介绍的只是其中一小部分的功能。 要了解更多有关如何使用 Sharkey 的详细信息，请访问 {link}。"
 _timelineDescription:
+  stroll: "按关联度与适度热度整理近期的公开原创帖子，方便发现更多同好。"
   dispatch: "按时间段整理关注账户的原创帖子，每人仅显示一条代表帖，并自动跳过已读内容。"
   bubble: "在精选 (Bubble) 时间线中，你可以看到服务器管理员们精选的已连接的服务器中的帖子。"
 _serverSettings:
@@ -322,8 +324,21 @@ _profile:
   removeBackground: "移除背景"
   listenbrainz: "ListenBrainz 用户名"
 _timelines:
+  stroll: "散步"
   dispatch: "批奏折"
   bubble: "精选"
+_stroll:
+  scope: "来源范围"
+  scopeAll: "全部"
+  scopeRemote: "仅联邦"
+  scopeLocal: "仅本地"
+  rankingMode: "排序方式"
+  rankingBalanced: "均衡"
+  rankingPopular: "热门优先"
+  windowDays: "时间范围"
+  days: "{n} 天"
+  unfollowedOnly: "仅看未关注"
+  matchProfileLang: "仅限同语言"
 _dispatch:
   moreFromUser: "展开另外 {count} 条帖子"
   showMoreBatch: "再显示 {count} 条（剩余 {remaining} 条）"

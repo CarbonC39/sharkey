@@ -31,6 +31,7 @@ export const store = markRaw(new Pizzax('base', {
 		where: 'account',
 		default: {
 			home: false,
+			stroll: false,
 			dispatch: false,
 			local: false,
 			social: false,
@@ -73,7 +74,7 @@ export const store = markRaw(new Pizzax('base', {
 	tl: {
 		where: 'deviceAccount',
 		default: {
-			src: 'home' as 'home' | 'dispatch' | 'local' | 'social' | 'global' | 'bubble' | `list:${string}`,
+			src: 'home' as 'home' | 'stroll' | 'dispatch' | 'local' | 'social' | 'global' | 'bubble' | `list:${string}`,
 			userList: null as Misskey.entities.UserList | null,
 			filter: {
 				withReplies: true,
@@ -82,6 +83,17 @@ export const store = markRaw(new Pizzax('base', {
 				onlyFiles: false,
 				withBots: true,
 			},
+		},
+	},
+	strollOptions: {
+		where: 'deviceAccount',
+		default: {
+			scope: 'all' as 'all' | 'remote' | 'local',
+			unfollowedOnly: true,
+			rankingMode: 'balanced' as 'balanced' | 'popular',
+			matchProfileLang: true,
+			windowDays: 3 as 3 | 7,
+			withBots: false,
 		},
 	},
 	dispatchOptions: {

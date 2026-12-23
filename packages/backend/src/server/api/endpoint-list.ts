@@ -353,6 +353,7 @@ export * as 'notes/schedule/list' from './endpoints/notes/schedule/list.js';
 export * as 'notes/search-by-tag' from './endpoints/notes/search-by-tag.js';
 export * as 'notes/show' from './endpoints/notes/show.js';
 export * as 'notes/state' from './endpoints/notes/state.js';
+export * as 'notes/stroll-timeline' from './endpoints/notes/stroll-timeline.js';
 export * as 'notes/thread-muting/create' from './endpoints/notes/thread-muting/create.js';
 export * as 'notes/thread-muting/delete' from './endpoints/notes/thread-muting/delete.js';
 export * as 'notes/timeline' from './endpoints/notes/timeline.js';

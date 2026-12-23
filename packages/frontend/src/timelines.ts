@@ -12,6 +12,7 @@ export const basicTimelineTypes = [
 	'social',
 	'bubble',
 	'global',
+	'stroll',
 	'dispatch',
 ] as const;
 
@@ -25,6 +26,8 @@ export function basicTimelineIconClass(timeline: BasicTimelineType): string {
 	switch (timeline) {
 		case 'home':
 			return 'ti ti-home';
+		case 'stroll':
+			return 'ph-cat ph-bold ph-lg';
 		case 'dispatch':
 			return 'ph-scroll ph-bold ph-lg';
 		case 'local':
@@ -41,6 +44,7 @@ export function basicTimelineIconClass(timeline: BasicTimelineType): string {
 export function isAvailableBasicTimeline(timeline: BasicTimelineType | undefined | null): boolean {
 	switch (timeline) {
 		case 'home':
+		case 'stroll':
 		case 'dispatch':
 			return $i != null;
 		case 'local':

@@ -20,14 +20,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkTimeline
 		v-else-if="column.tl"
 		ref="timeline"
-		:key="column.tl + withRenotes + withReplies + onlyFiles"
+		:key="column.tl + withRenotes + withReplies + onlyFiles + (column.tl === 'stroll' ? `${strollScope}:${strollUnfollowedOnly}:${strollRankingMode}:${strollMatchProfileLang}:${strollWindowDays}:${strollWithBots}` : '')"
 		:src="column.tl"
 		:withRenotes="withRenotes"
 		:withReplies="withReplies"
 		:withSensitive="withSensitive"
 		:onlyFiles="onlyFiles"
+		:withBots="column.tl === 'stroll' ? strollWithBots : true"
 		:windowHours="windowHours"
 		:showSeen="showSeen"
+		:strollScope="strollScope"
+		:strollUnfollowedOnly="strollUnfollowedOnly"
+		:strollRankingMode="strollRankingMode"
+		:strollMatchProfileLang="strollMatchProfileLang"
+		:strollWindowDays="strollWindowDays"
 		@note="onNote"
 	/>
 </XColumn>
@@ -63,6 +69,12 @@ const withSensitive = ref(props.column.withSensitive ?? true);
 const onlyFiles = ref(props.column.onlyFiles ?? false);
 const windowHours = ref<DigestWindowHours>(props.column.windowHours ?? DEFAULT_DIGEST_WINDOW_HOURS);
 const showSeen = ref(props.column.showSeen ?? false);
+const strollScope = ref<'all' | 'remote' | 'local'>(props.column.strollScope ?? 'all');
+const strollUnfollowedOnly = ref(props.column.strollUnfollowedOnly ?? true);
+const strollRankingMode = ref<'balanced' | 'popular'>(props.column.strollRankingMode ?? 'balanced');
+const strollMatchProfileLang = ref(props.column.strollMatchProfileLang ?? true);
+const strollWindowDays = ref<3 | 7>(props.column.strollWindowDays ?? 3);
+const strollWithBots = ref(props.column.strollWithBots ?? false);
 
 watch(withRenotes, v => {
 	updateColumn(props.column.id, {
@@ -100,6 +112,30 @@ watch(showSeen, v => {
 	});
 });
 
+watch(strollScope, v => {
+	updateColumn(props.column.id, { strollScope: v });
+});
+
+watch(strollUnfollowedOnly, v => {
+	updateColumn(props.column.id, { strollUnfollowedOnly: v });
+});
+
+watch(strollRankingMode, v => {
+	updateColumn(props.column.id, { strollRankingMode: v });
+});
+
+watch(strollMatchProfileLang, v => {
+	updateColumn(props.column.id, { strollMatchProfileLang: v });
+});
+
+watch(strollWindowDays, v => {
+	updateColumn(props.column.id, { strollWindowDays: v });
+});
+
+watch(strollWithBots, v => {
+	updateColumn(props.column.id, { strollWithBots: v });
+});
+
 watch(soundSetting, v => {
 	updateColumn(props.column.id, { soundSetting: v });
 });
@@ -123,6 +159,8 @@ async function setType() {
 			value: 'bubble' as const, text: i18n.ts._timelines.bubble,
 		}, {
 			value: 'global' as const, text: i18n.ts._timelines.global,
+		}, {
+			value: 'stroll' as const, text: i18n.ts._timelines.stroll,
 		}, {
 			value: 'dispatch' as const, text: i18n.ts._timelines.dispatch,
 		}],
@@ -151,6 +189,77 @@ const menu = computed<MenuItem[]>(() => {
 		text: i18n.ts.timeline,
 		action: setType,
 	});
+
+	if (props.column.tl === 'stroll') {
+		const scopeLabels = {
+			all: i18n.ts._stroll.scopeAll,
+			remote: i18n.ts._stroll.scopeRemote,
+			local: i18n.ts._stroll.scopeLocal,
+		};
+		const rankingLabels = {
+			balanced: i18n.ts._stroll.rankingBalanced,
+			popular: i18n.ts._stroll.rankingPopular,
+		};
+
+		menuItems.push({
+			type: 'parent',
+			icon: 'ti ti-world',
+			text: `${i18n.ts._stroll.scope}: ${scopeLabels[strollScope.value]}`,
+			children: (['all', 'remote', 'local'] as const).map(s => ({
+				text: scopeLabels[s],
+				active: strollScope.value === s,
+				action: () => {
+					strollScope.value = s;
+				},
+			})),
+		}, {
+			type: 'parent',
+			icon: 'ti ti-arrows-sort',
+			text: `${i18n.ts._stroll.rankingMode}: ${rankingLabels[strollRankingMode.value]}`,
+			children: (['balanced', 'popular'] as const).map(m => ({
+				text: rankingLabels[m],
+				active: strollRankingMode.value === m,
+				action: () => {
+					strollRankingMode.value = m;
+				},
+			})),
+		}, {
+			type: 'parent',
+			icon: 'ti ti-clock',
+			text: `${i18n.ts._stroll.windowDays}: ${i18n.tsx._stroll.days({ n: strollWindowDays.value })}`,
+			children: ([3, 7] as const).map(d => ({
+				text: i18n.tsx._stroll.days({ n: d }),
+				active: strollWindowDays.value === d,
+				action: () => {
+					strollWindowDays.value = d;
+				},
+			})),
+		}, {
+			type: 'divider',
+		}, {
+			type: 'switch',
+			text: i18n.ts._stroll.unfollowedOnly,
+			ref: strollUnfollowedOnly,
+		}, {
+			type: 'switch',
+			text: i18n.ts._stroll.matchProfileLang,
+			ref: strollMatchProfileLang,
+		}, {
+			type: 'switch',
+			text: i18n.ts.showBots,
+			ref: strollWithBots,
+		}, {
+			type: 'switch',
+			text: i18n.ts.fileAttachedOnly,
+			ref: onlyFiles,
+		}, {
+			type: 'switch',
+			text: i18n.ts.withSensitive,
+			ref: withSensitive,
+		});
+
+		return menuItems;
+	}
 
 	if (props.column.tl === 'dispatch') {
 		menuItems.push({

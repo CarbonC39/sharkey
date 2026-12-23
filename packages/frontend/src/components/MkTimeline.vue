@@ -70,6 +70,11 @@ const props = withDefaults(defineProps<{
 	onlyFiles?: boolean;
 	windowHours?: DigestWindowHours;
 	showSeen?: boolean;
+	strollScope?: 'all' | 'remote' | 'local';
+	strollUnfollowedOnly?: boolean;
+	strollRankingMode?: 'balanced' | 'popular';
+	strollMatchProfileLang?: boolean;
+	strollWindowDays?: 3 | 7;
 }>(), {
 	withRenotes: true,
 	withReplies: false,
@@ -77,6 +82,11 @@ const props = withDefaults(defineProps<{
 	onlyFiles: false,
 	withBots: true,
 	showSeen: false,
+	strollScope: 'all',
+	strollUnfollowedOnly: true,
+	strollRankingMode: 'balanced',
+	strollMatchProfileLang: true,
+	strollWindowDays: 3,
 });
 
 const emit = defineEmits<{
@@ -97,7 +107,12 @@ type TimelineQueryType = {
 	visibility?: string,
 	listId?: string,
 	channelId?: string,
-	roleId?: string
+	roleId?: string,
+	scope?: 'all' | 'remote' | 'local',
+	unfollowedOnly?: boolean,
+	rankingMode?: 'balanced' | 'popular',
+	matchProfileLang?: boolean,
+	windowDays?: number,
 };
 
 const pagingComponent = useTemplateRef('pagingComponent');
@@ -281,6 +296,17 @@ function updatePaginationQuery() {
 		query = {
 			roleId: props.role,
 		};
+	} else if (props.src === 'stroll') {
+		endpoint = 'notes/stroll-timeline' as keyof Misskey.Endpoints;
+		query = {
+			scope: props.strollScope,
+			unfollowedOnly: props.strollUnfollowedOnly,
+			rankingMode: props.strollRankingMode,
+			matchProfileLang: props.strollMatchProfileLang,
+			windowDays: props.strollWindowDays,
+			withBots: props.withBots,
+			withFiles: props.onlyFiles ? true : undefined,
+		};
 	} else {
 		endpoint = null;
 		query = null;
@@ -289,7 +315,8 @@ function updatePaginationQuery() {
 	if (endpoint && query) {
 		paginationQuery = {
 			endpoint: endpoint,
-			limit: 10,
+			limit: props.src === 'stroll' ? 15 : 10,
+			offsetMode: props.src === 'stroll',
 			params: query,
 		};
 	} else {
@@ -301,6 +328,12 @@ function refreshEndpointAndChannel() {
 	if (props.src === 'dispatch') {
 		disconnectChannel();
 		paginationQuery = null;
+		return;
+	}
+
+	if (props.src === 'stroll') {
+		disconnectChannel();
+		updatePaginationQuery();
 		return;
 	}
 

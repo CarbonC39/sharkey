@@ -66,6 +66,12 @@ export type Column = {
 	onlyFiles?: boolean;
 	windowHours?: DigestWindowHours;
 	showSeen?: boolean;
+	strollScope?: 'all' | 'remote' | 'local';
+	strollUnfollowedOnly?: boolean;
+	strollRankingMode?: 'balanced' | 'popular';
+	strollMatchProfileLang?: boolean;
+	strollWindowDays?: 3 | 7;
+	strollWithBots?: boolean;
 	soundSetting?: SoundStore;
 };
 

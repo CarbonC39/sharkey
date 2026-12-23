@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="queue > 0" :class="$style.new"><button class="_buttonPrimary" :class="$style.newButton" @click="top()">{{ i18n.ts.newNoteRecived }}</button></div>
 		<MkTimeline
 			ref="tlComponent"
-			:key="src + withRenotes + withBots + withReplies + onlyFiles + withSensitive"
+			:key="src + withRenotes + (src === 'stroll' ? strollWithBots : withBots) + withReplies + onlyFiles + withSensitive + (src === 'stroll' ? `${strollScope}:${strollUnfollowedOnly}:${strollRankingMode}:${strollMatchProfileLang}:${strollWindowDays}` : '')"
 			:class="$style.tl"
 			:src="src.split(':')[0]"
 			:list="src.split(':')[1]"
@@ -21,9 +21,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:withReplies="withReplies"
 			:withSensitive="withSensitive"
 			:onlyFiles="onlyFiles"
-			:withBots="withBots"
+			:withBots="src === 'stroll' ? strollWithBots : withBots"
 			:windowHours="dispatchWindowHours"
 			:showSeen="dispatchShowSeen"
+			:strollScope="strollScope"
+			:strollUnfollowedOnly="strollUnfollowedOnly"
+			:strollRankingMode="strollRankingMode"
+			:strollMatchProfileLang="strollMatchProfileLang"
+			:strollWindowDays="strollWindowDays"
 			:sound="true"
 			@queue="queueUpdated"
 		/>
@@ -137,6 +142,66 @@ const dispatchShowSeen = computed<boolean>({
 		store.set('dispatchOptions', {
 			...store.s.dispatchOptions,
 			showSeen: x,
+		});
+	},
+});
+
+const strollScope = computed<'all' | 'remote' | 'local'>({
+	get: () => store.r.strollOptions.value.scope,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			scope: x,
+		});
+	},
+});
+
+const strollUnfollowedOnly = computed<boolean>({
+	get: () => store.r.strollOptions.value.unfollowedOnly,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			unfollowedOnly: x,
+		});
+	},
+});
+
+const strollRankingMode = computed<'balanced' | 'popular'>({
+	get: () => store.r.strollOptions.value.rankingMode,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			rankingMode: x,
+		});
+	},
+});
+
+const strollMatchProfileLang = computed<boolean>({
+	get: () => store.r.strollOptions.value.matchProfileLang,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			matchProfileLang: x,
+		});
+	},
+});
+
+const strollWindowDays = computed<3 | 7>({
+	get: () => store.r.strollOptions.value.windowDays,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			windowDays: x,
+		});
+	},
+});
+
+const strollWithBots = computed<boolean>({
+	get: () => store.r.strollOptions.value.withBots,
+	set: (x) => {
+		store.set('strollOptions', {
+			...store.s.strollOptions,
+			withBots: x,
 		});
 	},
 });
@@ -310,6 +375,78 @@ const headerActions = computed(() => {
 			handler: (ev) => {
 				const menuItems: MenuItem[] = [];
 
+				if (src.value === 'stroll') {
+					const scopeLabels = {
+						all: i18n.ts._stroll.scopeAll,
+						remote: i18n.ts._stroll.scopeRemote,
+						local: i18n.ts._stroll.scopeLocal,
+					};
+					const rankingLabels = {
+						balanced: i18n.ts._stroll.rankingBalanced,
+						popular: i18n.ts._stroll.rankingPopular,
+					};
+
+					menuItems.push({
+						type: 'parent',
+						icon: 'ti ti-world',
+						text: `${i18n.ts._stroll.scope}: ${scopeLabels[strollScope.value]}`,
+						children: (['all', 'remote', 'local'] as const).map(s => ({
+							text: scopeLabels[s],
+							active: strollScope.value === s,
+							action: () => {
+								strollScope.value = s;
+							},
+						})),
+					}, {
+						type: 'parent',
+						icon: 'ti ti-arrows-sort',
+						text: `${i18n.ts._stroll.rankingMode}: ${rankingLabels[strollRankingMode.value]}`,
+						children: (['balanced', 'popular'] as const).map(m => ({
+							text: rankingLabels[m],
+							active: strollRankingMode.value === m,
+							action: () => {
+								strollRankingMode.value = m;
+							},
+						})),
+					}, {
+						type: 'parent',
+						icon: 'ti ti-clock',
+						text: `${i18n.ts._stroll.windowDays}: ${i18n.tsx._stroll.days({ n: strollWindowDays.value })}`,
+						children: ([3, 7] as const).map(d => ({
+							text: i18n.tsx._stroll.days({ n: d }),
+							active: strollWindowDays.value === d,
+							action: () => {
+								strollWindowDays.value = d;
+							},
+						})),
+					}, {
+						type: 'divider',
+					}, {
+						type: 'switch',
+						text: i18n.ts._stroll.unfollowedOnly,
+						ref: strollUnfollowedOnly,
+					}, {
+						type: 'switch',
+						text: i18n.ts._stroll.matchProfileLang,
+						ref: strollMatchProfileLang,
+					}, {
+						type: 'switch',
+						text: i18n.ts.showBots,
+						ref: strollWithBots,
+					}, {
+						type: 'switch',
+						text: i18n.ts.withSensitive,
+						ref: withSensitive,
+					}, {
+						type: 'switch',
+						text: i18n.ts.fileAttachedOnly,
+						ref: onlyFiles,
+					});
+
+					os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+					return;
+				}
+
 				if (src.value === 'dispatch') {
 					menuItems.push({
 						type: 'parent',
@@ -418,7 +555,7 @@ const headerTabs = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => (
 	title: l.name,
 	icon: 'ti ti-star',
 	iconOnly: true,
-}))), ...availableBasicTimelines().filter(tl => tl !== 'dispatch').map(tl => ({
+}))), ...availableBasicTimelines().filter(tl => tl !== 'stroll' && tl !== 'dispatch').map(tl => ({
 	key: tl,
 	title: i18n.ts._timelines[tl],
 	icon: basicTimelineIconClass(tl),
@@ -443,12 +580,12 @@ const headerTabs = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => (
 	title: i18n.ts.channel,
 	iconOnly: true,
 	onClick: chooseChannel,
-}, ...(isAvailableBasicTimeline('dispatch') ? [{
-	key: 'dispatch',
-	title: i18n.ts._timelines.dispatch,
-	icon: basicTimelineIconClass('dispatch'),
+}, ...(['stroll', 'dispatch'] as const).filter(isAvailableBasicTimeline).map(tl => ({
+	key: tl,
+	title: i18n.ts._timelines[tl],
+	icon: basicTimelineIconClass(tl),
 	iconOnly: true,
-}] : [])] as Tab[]);
+}))] as Tab[]);
 
 const headerTabsWhenNotLogin = computed(() => [...availableBasicTimelines().map(tl => ({
 	key: tl,
