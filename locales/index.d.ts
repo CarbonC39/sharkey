@@ -6213,11 +6213,11 @@ export interface Locale extends ILocale {
              */
             "description3": ParameterizedString<"link">;
             /**
-             * Browse recent public original notes based on your circle and balanced engagement.
+             * Discover public notes that may be relevant to you.
              */
             "stroll": string;
             /**
-             * View one original note per followed account per time window, skipping read notes.
+             * Follow your followed accounts equally, showing one note per account in each time window.
              */
             "dispatch": string;
             /**
@@ -6354,11 +6354,11 @@ export interface Locale extends ILocale {
          */
         "global": string;
         /**
-         * Shows recent public original notes based on your circle and balanced engagement.
+         * Discover public notes that may be relevant to you.
          */
         "stroll": string;
         /**
-         * Shows one original note per followed account within each time window and skips notes you have already read.
+         * Follow your followed accounts equally, showing one note per account in each time window.
          */
         "dispatch": string;
         /**

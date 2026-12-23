@@ -210,8 +210,8 @@ _initialTutorial:
     reactDone: "通过按下「{undo}」按钮，可以取消已经添加的回应。"
   _timeline:
     description1: "Sharkey 提供多种基于使用情况的时间线（根据服务器设定的策略，一些可能不可用）。"
-    stroll: "按关联度与适度热度整理近期的公开原创帖子。"
-    dispatch: "按时间段整理关注账户的原创帖子，每人一条并跳过已读。"
+    stroll: "可以发现可能与您相关的公开帖子。"
+    dispatch: "平等追踪您关注的账户，每个时间段每人显示一条帖子。"
     bubble: "可以查看管理员们精选的已连接的服务器中的帖子。"
   _postNote:
     description1: "在 Sharkey 发布帖子时，您可以设置各种选项。发帖窗口看起来是这样的。"
@@ -222,8 +222,8 @@ _initialTutorial:
     title: "恭喜您，已经完成了教程🎉"
     description: "这里介绍的只是其中一小部分的功能。 要了解更多有关如何使用 Sharkey 的详细信息，请访问 {link}。"
 _timelineDescription:
-  stroll: "按关联度与适度热度整理近期的公开原创帖子，方便发现更多同好。"
-  dispatch: "按时间段整理关注账户的原创帖子，每人仅显示一条代表帖，并自动跳过已读内容。"
+  stroll: "可以发现可能与您相关的公开帖子。"
+  dispatch: "平等追踪您关注的账户，每个时间段每人显示一条帖子。"
   bubble: "在精选 (Bubble) 时间线中，你可以看到服务器管理员们精选的已连接的服务器中的帖子。"
 _serverSettings:
   sidebarLogoUrl: "图标 URL"

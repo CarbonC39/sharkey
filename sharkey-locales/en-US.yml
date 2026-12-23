@@ -210,8 +210,8 @@ _initialTutorial:
     reactDone: "You can undo a reaction by pressing the '{undo}' button."
   _timeline:
     description1: "Sharkey provides multiple timelines based on usage (some may not be available depending on the server's policies)."
-    stroll: "Browse recent public original notes based on your circle and balanced engagement."
-    dispatch: "View one original note per followed account per time window, skipping read notes."
+    stroll: "Discover public notes that may be relevant to you."
+    dispatch: "Follow your followed accounts equally, showing one note per account in each time window."
     bubble: "You can view notes from connected servers picked by your admins."
   _postNote:
     description1: "When posting a note on Sharkey, various options are available. The posting form looks like this."
@@ -222,8 +222,8 @@ _initialTutorial:
     title: "The tutorial is complete! 🎉"
     description: "The functions introduced here are just a small part. For a more detailed understanding of using Sharkey, please refer to {link}."
 _timelineDescription:
-  stroll: "Shows recent public original notes based on your circle and balanced engagement."
-  dispatch: "Shows one original note per followed account within each time window and skips notes you have already read."
+  stroll: "Discover public notes that may be relevant to you."
+  dispatch: "Follow your followed accounts equally, showing one note per account in each time window."
   bubble: "In the Bubble timeline, you can see notes from connected servers picked by your admins."
 _serverSettings:
   sidebarLogoUrl: "Logo URL"
