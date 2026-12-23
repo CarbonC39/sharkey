@@ -12661,6 +12661,10 @@ export interface Locale extends ILocale {
          */
         "moreFromUser": ParameterizedString<"count">;
         /**
+         * Show {count} more ({remaining} left)
+         */
+        "showMoreBatch": ParameterizedString<"count" | "remaining">;
+        /**
          * Hide
          */
         "hideMore": string;

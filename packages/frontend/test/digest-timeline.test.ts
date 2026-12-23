@@ -124,6 +124,24 @@ describe('digest-timeline', () => {
 		expect(new Set(result.entries[0].allNoteIds)).toEqual(new Set(['t1', 't2', 't3']));
 	});
 
+	test('excludes self-replies that follow up on a reply to another user', () => {
+		const bobPost = makeNote('bob-1', 'bob', 6);
+		const aliceReplyToBob = makeNote('alice-r1', 'alice', 5, { replyId: 'bob-1', reply: bobPost });
+		const aliceFollowUp = makeNote('alice-r2', 'alice', 4.5, { replyId: 'alice-r1', reply: aliceReplyToBob });
+		const aliceOriginal = makeNote('alice-orig', 'alice', 3);
+
+		const result = buildDigestWindow([aliceOriginal, aliceFollowUp, aliceReplyToBob, bobPost], {
+			nowMs: NOW,
+			sinceMs: NOW - 24 * HOUR,
+			untilMs: NOW,
+			windowIndex: 0,
+		});
+
+		const aliceEntry = result.entries.find(e => e.userId === 'alice');
+		expect(aliceEntry?.note.id).toBe('alice-orig');
+		expect(aliceEntry?.moreNotes).toEqual([]);
+	});
+
 	test('excludes seen notes unless includeSeen is enabled', () => {
 		const alice1 = makeNote('a1', 'alice', 2);
 		const alice2 = makeNote('a2', 'alice', 6);

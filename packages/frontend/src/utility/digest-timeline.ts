@@ -150,6 +150,36 @@ function pickRepresentative(candidates: CollapsedCandidate[], freshCutoffMs: num
 	});
 }
 
+function isPartOfOtherReplyThread(
+	note: Misskey.entities.Note,
+	rawById: ReadonlyMap<string, Misskey.entities.Note>,
+): boolean {
+	const visited = new Set<string>([note.id]);
+	let current: Misskey.entities.Note = note;
+	while (current.replyId != null) {
+		const inlineParent = current.reply;
+		if (inlineParent != null && inlineParent.userId !== note.userId) {
+			return true;
+		}
+		const bufferedParent = rawById.get(current.replyId);
+		if (bufferedParent != null) {
+			if (bufferedParent.userId !== note.userId) return true;
+			if (visited.has(bufferedParent.id)) return false;
+			visited.add(bufferedParent.id);
+			current = bufferedParent;
+			continue;
+		}
+		if (inlineParent == null) {
+			return true;
+		}
+		if (inlineParent.reply != null && inlineParent.reply.userId !== note.userId) {
+			return true;
+		}
+		return false;
+	}
+	return false;
+}
+
 export function buildDigestWindow(
 	rawNotes: readonly Misskey.entities.Note[],
 	options: BuildDigestWindowOptions,
@@ -165,12 +195,17 @@ export function buildDigestWindow(
 		freshHours = DEFAULT_FRESH_HOURS,
 	} = options;
 
-	const seen = new Set<string>();
-	const inWindow: Misskey.entities.Note[] = [];
+	const rawById = new Map<string, Misskey.entities.Note>();
 	for (const note of rawNotes) {
-		if (seen.has(note.id)) continue;
-		seen.add(note.id);
+		if (!rawById.has(note.id)) {
+			rawById.set(note.id, note);
+		}
+	}
+
+	const inWindow: Misskey.entities.Note[] = [];
+	for (const note of rawById.values()) {
 		if (!isOriginalDigestNote(note, myUserId)) continue;
+		if (isPartOfOtherReplyThread(note, rawById)) continue;
 		const createdMs = noteCreatedMs(note);
 		const withinUpper = windowIndex === 0 ? createdMs <= untilMs : createdMs < untilMs;
 		if (createdMs < sinceMs || !withinUpper) continue;

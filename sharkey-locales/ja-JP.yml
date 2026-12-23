@@ -260,6 +260,7 @@ _timelines:
   bubble: "バブル"
 _dispatch:
   moreFromUser: "他 {count} 件のノートを表示"
+  showMoreBatch: "さらに {count} 件表示（残り {remaining} 件）"
   hideMore: "折りたたむ"
   windowHours: "期間"
   hours: "{n}時間"

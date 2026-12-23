@@ -328,6 +328,7 @@ _timelines:
   bubble: "Bubble"
 _dispatch:
   moreFromUser: "Show {count} more notes"
+  showMoreBatch: "Show {count} more ({remaining} left)"
   hideMore: "Hide"
   windowHours: "Time window"
   hours: "{n} hours"

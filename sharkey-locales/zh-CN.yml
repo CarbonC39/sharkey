@@ -326,6 +326,7 @@ _timelines:
   bubble: "精选"
 _dispatch:
   moreFromUser: "展开另外 {count} 条帖子"
+  showMoreBatch: "再显示 {count} 条（剩余 {remaining} 条）"
   hideMore: "收起"
   windowHours: "时间范围"
   hours: "{n} 小时"
