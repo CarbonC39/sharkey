@@ -27,7 +27,7 @@ export function basicTimelineIconClass(timeline: BasicTimelineType): string {
 		case 'home':
 			return 'ti ti-home';
 		case 'stroll':
-			return 'ph-cat ph-bold ph-lg';
+			return 'ph-paw-print ph-bold ph-lg';
 		case 'dispatch':
 			return 'ph-scroll ph-bold ph-lg';
 		case 'local':

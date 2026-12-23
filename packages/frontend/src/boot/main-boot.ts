@@ -143,6 +143,12 @@ export async function mainBoot() {
 
 	if ($i) {
 		store.loaded.then(async () => {
+			if (store.s.accountSetupWizard === 0 && $i.followingCount === 0 && store.s.tl.src === 'home') {
+				store.set('tl', {
+					...store.s.tl,
+					src: 'stroll',
+				});
+			}
 			if (store.s.accountSetupWizard !== -1) {
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {
 					closed: () => dispose(),
