@@ -1,3 +1,16 @@
+## 2025.5.2-lomia.5
+
+### Client
+- Fix: 修复「批奏折」首次进入请求失败被误判为全部已读的问题，补齐错误重试、未扫完时间窗续读与非阻塞远端已读同步；仅按实际打开/互动的单条帖子标已读。
+- Feat: 「散步」支持过滤已读/已互动帖子（带独立「显示已读帖子」开关）、会话内曝光软降权与 5 分钟冷却自动刷新，并修复切换筛选失败与同 ID 编辑刷新问题。
+- Fix: 跨设备已读同步在首次写入前合并远端记录、补齐写入超时并节流清空删除；补齐日语文案 `_stroll.showSeen`。
+- Fix: 更换回应直接调用 `notes/reactions/create` 避免先删丢原回应；`@` 补全加入 200ms 防抖与容错；分组转发补充订阅队列中待展示纯转发的删除事件。
+
+### Server
+- Security: 禁止向第三方 access token 的 `main` stream 转发原生客户端 `registryUpdated` 事件。
+- Feat: `notes/stroll-timeline` 新增 `showSeen`、`deprioritizeIds` 与 `excludeIds` 分页参数，并改用完整 `following` 表 `NOT EXISTS` 过滤未关注作者。
+- Fix: 支持回传到本站的 `:name@selfHost:` 表情归一化；本站用户提交被拒的远端表情返回 `400` 而非静默降级为爱心；限制 Meilisearch 相关性搜索最大扫描批次数。
+
 ## 2025.5.2-lomia.4
 
 ### Client
