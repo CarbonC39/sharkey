@@ -94,6 +94,7 @@ export const store = markRaw(new Pizzax('base', {
 			matchProfileLang: true,
 			windowDays: 3 as 3 | 7,
 			withBots: false,
+			showSeen: false as boolean | undefined,
 		},
 	},
 	dispatchOptions: {

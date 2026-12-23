@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { StrollCandidateInput } from '@/core/stroll-ranking.js';
 import {
 	computeEngagementScore,
+	extractValidDigestSeenIds,
 	matchesTargetLang,
 	normalizeProfileLang,
 	rankStrollCandidates,
 } from '@/core/stroll-ranking.js';
-import type { StrollCandidateInput } from '@/core/stroll-ranking.js';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 const HOUR = 3600_000;
@@ -91,5 +92,70 @@ describe('stroll-ranking scoring', () => {
 		const ranked = rankStrollCandidates(candidates, { nowMs: NOW, rankingMode: 'balanced' });
 		expect(ranked.map(r => r.userId)).toEqual(['alice', 'carol', 'bob']);
 		expect(ranked[0].id).toBe('a1');
+	});
+});
+
+describe('stroll-ranking seen notes', () => {
+	test('extracts strings from recent UTC buckets and rejects invalid buckets', () => {
+		const seenIds = extractValidDigestSeenIds([
+			{ key: 'seen:2026-12-22', value: ['recent', 42, null] },
+			{ key: 'seen:2026-12-09', value: ['older', 'recent'] },
+			{ key: 'seen:2026-12-08', value: ['expired'] },
+			{ key: 'seen:2026-12-25', value: ['future'] },
+			{ key: 'seen:2026-12-22-extra', value: ['malformed'] },
+			{ key: 'seen:2026-12-21', value: 'not an array' },
+		], NOW);
+
+		expect(seenIds).toEqual(new Set(['recent', 'older']));
+	});
+
+	test('caps each day at 2000 string IDs', () => {
+		const ids = Array.from({ length: 2001 }, (_, i) => `note-${i}`);
+		const seenIds = extractValidDigestSeenIds([
+			{ key: 'seen:2026-12-22', value: [null, ...ids] },
+			{ key: 'seen:2026-12-21', value: ['another-day'] },
+		], NOW);
+
+		expect(seenIds.size).toBe(2001);
+		expect(seenIds.has('note-1999')).toBe(true);
+		expect(seenIds.has('note-2000')).toBe(false);
+		expect(seenIds.has('another-day')).toBe(true);
+	});
+
+	test('rejects impossible dates and processes at most 16 valid day buckets', () => {
+		const validBuckets = Array.from({ length: 17 }, (_, i) => ({
+			key: `seen:2026-12-${String(22 - i).padStart(2, '0')}`,
+			value: [`note-${i}`],
+		}));
+		const seenIds = extractValidDigestSeenIds([
+			{ key: 'seen:2026-11-31', value: ['invalid date'] },
+			...validBuckets,
+		], NOW, 30);
+
+		expect(seenIds.size).toBe(16);
+		expect(seenIds.has('invalid date')).toBe(false);
+		expect(seenIds.has('note-15')).toBe(true);
+		expect(seenIds.has('note-16')).toBe(false);
+	});
+
+	test.each(['balanced', 'popular'] as const)('deprioritizes exposed notes in %s mode', (rankingMode) => {
+		const candidates = [makeCandidate('exposed', 'alice', 1), makeCandidate('fresh', 'bob', 2)];
+		const options = { nowMs: NOW, rankingMode };
+		const baseline = rankStrollCandidates(candidates, options);
+		const ranked = rankStrollCandidates(candidates, { ...options, deprioritizeIds: new Set(['exposed']) });
+
+		expect(baseline.map(note => note.id)).toEqual(['exposed', 'fresh']);
+		expect(ranked.map(note => note.id)).toEqual(['fresh', 'exposed']);
+		expect(ranked[1].score).toBe(baseline[0].score * 0.5);
+		expect(ranked[0].score).toBe(baseline[1].score);
+	});
+
+	test('filtering seen notes before ranking lets another note from the same author surface', () => {
+		const candidates = [makeCandidate('seen', 'alice', 1), makeCandidate('unread', 'alice', 2)];
+		const options = { nowMs: NOW, rankingMode: 'balanced' } as const;
+		const seenIds = extractValidDigestSeenIds([{ key: 'seen:2026-12-22', value: ['seen'] }], NOW);
+
+		expect(rankStrollCandidates(candidates, options).map(note => note.id)).toEqual(['seen']);
+		expect(rankStrollCandidates(candidates.filter(note => !seenIds.has(note.id)), options).map(note => note.id)).toEqual(['unread']);
 	});
 });

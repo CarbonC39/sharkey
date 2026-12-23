@@ -13,6 +13,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:windowHours="windowHours"
 	:showSeen="showSeen"
 />
+<SkStrollTimeline
+	v-else-if="src === 'stroll'"
+	ref="strollComponent"
+	:scope="strollScope"
+	:unfollowedOnly="strollUnfollowedOnly"
+	:rankingMode="strollRankingMode"
+	:matchProfileLang="strollMatchProfileLang"
+	:windowDays="strollWindowDays"
+	:withBots="withBots"
+	:withSensitive="withSensitive"
+	:onlyFiles="onlyFiles"
+	:showSeen="strollShowSeen"
+/>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" v-else :refresher="() => reloadTimeline()">
 	<MkPagination v-if="paginationQuery" ref="pagingComponent" :pagination="paginationQuery" @queue="emit('queue', $event)">
 		<template #empty><MkResult type="empty" :text="i18n.ts.noNotes"/></template>
@@ -38,15 +51,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, onUnmounted, provide, useTemplateRef, TransitionGroup } from 'vue';
+import { computed, watch, onUnmounted, provide, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { BasicTimelineType } from '@/timelines.js';
 import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import type { Paging } from '@/components/MkPagination.vue';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import SkDigestTimeline from '@/components/SkDigestTimeline.vue';
+import SkStrollTimeline from '@/components/SkStrollTimeline.vue';
 import { useStream } from '@/stream.js';
-import * as sound from '@/utility/sound.js';
+import * as timelineSound from '@/utility/sound.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
@@ -75,7 +89,13 @@ const props = withDefaults(defineProps<{
 	strollRankingMode?: 'balanced' | 'popular';
 	strollMatchProfileLang?: boolean;
 	strollWindowDays?: 3 | 7;
+	strollShowSeen?: boolean;
 }>(), {
+	list: undefined,
+	antenna: undefined,
+	channel: undefined,
+	role: undefined,
+	windowHours: undefined,
 	withRenotes: true,
 	withReplies: false,
 	withSensitive: true,
@@ -87,6 +107,7 @@ const props = withDefaults(defineProps<{
 	strollRankingMode: 'balanced',
 	strollMatchProfileLang: true,
 	strollWindowDays: 3,
+	strollShowSeen: false,
 });
 
 const emit = defineEmits<{
@@ -108,15 +129,11 @@ type TimelineQueryType = {
 	listId?: string,
 	channelId?: string,
 	roleId?: string,
-	scope?: 'all' | 'remote' | 'local',
-	unfollowedOnly?: boolean,
-	rankingMode?: 'balanced' | 'popular',
-	matchProfileLang?: boolean,
-	windowDays?: number,
 };
 
 const pagingComponent = useTemplateRef('pagingComponent');
 const digestComponent = useTemplateRef('digestComponent');
+const strollComponent = useTemplateRef('strollComponent');
 const groupedNotes = useGroupedNotes(pagingComponent);
 
 let tlNotesCount = 0;
@@ -135,7 +152,7 @@ function prepend(note: Misskey.entities.Note) {
 	emit('note');
 
 	if (props.sound) {
-		sound.playMisskeySfx($i && (note.userId === $i.id) ? 'noteMy' : 'note');
+		timelineSound.playMisskeySfx($i && (note.userId === $i.id) ? 'noteMy' : 'note');
 	}
 }
 
@@ -296,17 +313,6 @@ function updatePaginationQuery() {
 		query = {
 			roleId: props.role,
 		};
-	} else if (props.src === 'stroll') {
-		endpoint = 'notes/stroll-timeline' as keyof Misskey.Endpoints;
-		query = {
-			scope: props.strollScope,
-			unfollowedOnly: props.strollUnfollowedOnly,
-			rankingMode: props.strollRankingMode,
-			matchProfileLang: props.strollMatchProfileLang,
-			windowDays: props.strollWindowDays,
-			withBots: props.withBots,
-			withFiles: props.onlyFiles ? true : undefined,
-		};
 	} else {
 		endpoint = null;
 		query = null;
@@ -315,8 +321,7 @@ function updatePaginationQuery() {
 	if (endpoint && query) {
 		paginationQuery = {
 			endpoint: endpoint,
-			limit: props.src === 'stroll' ? 15 : 10,
-			offsetMode: props.src === 'stroll',
+			limit: 10,
 			params: query,
 		};
 	} else {
@@ -325,15 +330,9 @@ function updatePaginationQuery() {
 }
 
 function refreshEndpointAndChannel() {
-	if (props.src === 'dispatch') {
+	if (props.src === 'dispatch' || props.src === 'stroll') {
 		disconnectChannel();
 		paginationQuery = null;
-		return;
-	}
-
-	if (props.src === 'stroll') {
-		disconnectChannel();
-		updatePaginationQuery();
 		return;
 	}
 
@@ -350,7 +349,9 @@ function refreshEndpointAndChannel() {
 watch(() => [props.list, props.antenna, props.channel, props.role, props.withRenotes], refreshEndpointAndChannel);
 
 // withSensitiveはクライアントで完結する処理のため、単にリロードするだけでOK
-watch(() => props.withSensitive, reloadTimeline);
+watch(() => props.withSensitive, () => {
+	if (props.src !== 'stroll' && props.src !== 'dispatch') void reloadTimeline();
+});
 
 // 初回表示用
 refreshEndpointAndChannel();
@@ -362,6 +363,10 @@ onUnmounted(() => {
 function reloadTimeline() {
 	if (props.src === 'dispatch') {
 		return digestComponent.value?.reloadTimeline() ?? Promise.resolve();
+	}
+
+	if (props.src === 'stroll') {
+		return strollComponent.value?.reloadTimeline() ?? Promise.resolve();
 	}
 
 	return new Promise<void>((res) => {

@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkTimeline
 		v-else-if="column.tl"
 		ref="timeline"
-		:key="column.tl + withRenotes + withReplies + onlyFiles + (column.tl === 'stroll' ? `${strollScope}:${strollUnfollowedOnly}:${strollRankingMode}:${strollMatchProfileLang}:${strollWindowDays}:${strollWithBots}` : '')"
+		:key="column.tl === 'stroll' ? column.tl : column.tl + withRenotes + withReplies + onlyFiles"
 		:src="column.tl"
 		:withRenotes="withRenotes"
 		:withReplies="withReplies"
@@ -34,15 +34,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:strollRankingMode="strollRankingMode"
 		:strollMatchProfileLang="strollMatchProfileLang"
 		:strollWindowDays="strollWindowDays"
+		:strollShowSeen="strollShowSeen"
 		@note="onNote"
 	/>
 </XColumn>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, watch, ref, useTemplateRef, computed } from 'vue';
+import { onMounted, watch, ref, useTemplateRef, computed, toRaw } from 'vue';
 import XColumn from './column.vue';
 import type { Column } from '@/deck.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { SoundStore } from '@/preferences/def.js';
 import { removeColumn, updateColumn } from '@/deck.js';
@@ -51,7 +53,6 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { hasWithReplies, isAvailableBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { DEFAULT_DIGEST_WINDOW_HOURS, DIGEST_WINDOW_OPTIONS } from '@/utility/digest-timeline.js';
-import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
 import * as sound from '@/utility/sound.js';
 
@@ -62,19 +63,21 @@ const props = defineProps<{
 
 const timeline = useTemplateRef('timeline');
 
-const soundSetting = ref<SoundStore>(props.column.soundSetting ?? { type: null, volume: 1 });
-const withRenotes = ref(props.column.withRenotes ?? true);
-const withReplies = ref(props.column.withReplies ?? false);
-const withSensitive = ref(props.column.withSensitive ?? true);
-const onlyFiles = ref(props.column.onlyFiles ?? false);
-const windowHours = ref<DigestWindowHours>(props.column.windowHours ?? DEFAULT_DIGEST_WINDOW_HOURS);
-const showSeen = ref(props.column.showSeen ?? false);
-const strollScope = ref<'all' | 'remote' | 'local'>(props.column.strollScope ?? 'all');
-const strollUnfollowedOnly = ref(props.column.strollUnfollowedOnly ?? true);
-const strollRankingMode = ref<'balanced' | 'popular'>(props.column.strollRankingMode ?? 'balanced');
-const strollMatchProfileLang = ref(props.column.strollMatchProfileLang ?? true);
-const strollWindowDays = ref<3 | 7>(props.column.strollWindowDays ?? 3);
-const strollWithBots = ref(props.column.strollWithBots ?? false);
+const { column: initialColumn } = toRaw(props);
+const soundSetting = ref<SoundStore>(initialColumn.soundSetting ?? { type: null, volume: 1 });
+const withRenotes = ref(initialColumn.withRenotes ?? true);
+const withReplies = ref(initialColumn.withReplies ?? false);
+const withSensitive = ref(initialColumn.withSensitive ?? true);
+const onlyFiles = ref(initialColumn.onlyFiles ?? false);
+const windowHours = ref<DigestWindowHours>(initialColumn.windowHours ?? DEFAULT_DIGEST_WINDOW_HOURS);
+const showSeen = ref(initialColumn.showSeen ?? false);
+const strollScope = ref<'all' | 'remote' | 'local'>(initialColumn.strollScope ?? 'all');
+const strollUnfollowedOnly = ref(initialColumn.strollUnfollowedOnly ?? true);
+const strollRankingMode = ref<'balanced' | 'popular'>(initialColumn.strollRankingMode ?? 'balanced');
+const strollMatchProfileLang = ref(initialColumn.strollMatchProfileLang ?? true);
+const strollWindowDays = ref<3 | 7>(initialColumn.strollWindowDays ?? 3);
+const strollShowSeen = ref(initialColumn.strollShowSeen ?? false);
+const strollWithBots = ref(initialColumn.strollWithBots ?? false);
 
 watch(withRenotes, v => {
 	updateColumn(props.column.id, {
@@ -132,6 +135,10 @@ watch(strollWindowDays, v => {
 	updateColumn(props.column.id, { strollWindowDays: v });
 });
 
+watch(strollShowSeen, v => {
+	updateColumn(props.column.id, { strollShowSeen: v });
+});
+
 watch(strollWithBots, v => {
 	updateColumn(props.column.id, { strollWithBots: v });
 });
@@ -173,7 +180,7 @@ async function setType() {
 	}
 	if (src == null) return;
 	updateColumn(props.column.id, {
-		tl: src ?? undefined,
+		tl: src,
 	});
 }
 
@@ -248,6 +255,10 @@ const menu = computed<MenuItem[]>(() => {
 			type: 'switch',
 			text: i18n.ts.showBots,
 			ref: strollWithBots,
+		}, {
+			type: 'switch',
+			text: i18n.ts._stroll.showSeen,
+			ref: strollShowSeen,
 		}, {
 			type: 'switch',
 			text: i18n.ts.fileAttachedOnly,

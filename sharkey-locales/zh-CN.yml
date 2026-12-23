@@ -328,6 +328,7 @@ _timelines:
   dispatch: "批奏折"
   bubble: "精选"
 _stroll:
+  showSeen: "显示已读帖子"
   scope: "来源范围"
   scopeAll: "全部"
   scopeRemote: "仅联邦"

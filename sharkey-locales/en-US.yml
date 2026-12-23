@@ -330,6 +330,7 @@ _timelines:
   dispatch: "Dispatch"
   bubble: "Bubble"
 _stroll:
+  showSeen: "Show read notes"
   scope: "Source"
   scopeAll: "All"
   scopeRemote: "Federated only"

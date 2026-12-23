@@ -7,6 +7,7 @@ import { Brackets, In } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
 	FollowingsRepository,
+	NoteFavoritesRepository,
 	NoteReactionsRepository,
 	NotesRepository,
 	UserProfilesRepository,
@@ -16,12 +17,14 @@ import type { MiLocalUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { UserService } from '@/core/UserService.js';
 import { TimeService } from '@/global/TimeService.js';
 import {
+	extractValidDigestSeenIds,
 	matchesTargetLang,
 	normalizeProfileLang,
 	rankStrollCandidates,
@@ -71,6 +74,8 @@ export const paramDef = {
 		windowDays: { type: 'integer', minimum: 1, maximum: 14, default: 3 },
 		withBots: { type: 'boolean', default: false },
 		withFiles: { type: 'boolean', default: false },
+		showSeen: { type: 'boolean', default: false },
+		deprioritizeIds: { type: 'array', items: { type: 'string', format: 'misskey:id' }, maxItems: 200, default: [] },
 	},
 	required: [],
 } as const;
@@ -83,6 +88,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		@Inject(DI.noteReactionsRepository)
 		private readonly noteReactionsRepository: NoteReactionsRepository,
+
+		@Inject(DI.noteFavoritesRepository)
+		private readonly noteFavoritesRepository: NoteFavoritesRepository,
 
 		@Inject(DI.followingsRepository)
 		private readonly followingsRepository: FollowingsRepository,
@@ -98,8 +106,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private readonly idService: IdService,
 		private readonly userService: UserService,
 		private readonly timeService: TimeService,
+		private readonly registryApiService: RegistryApiService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, accessToken) => {
 			this.userService.markUserActive(me);
 
 			const nowMs = this.timeService.now;
@@ -209,8 +218,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			const allCandidates = Array.from(noteById.values());
+			let allCandidates = Array.from(noteById.values());
 			if (allCandidates.length === 0) return [];
+
+			if (!ps.showSeen) {
+				const candidateIds = allCandidates.map(n => n.id);
+				const [seenItems, reactions, favorites, renotes] = await Promise.all([
+					this.registryApiService.getAllItemsOfScope(me.id, accessToken != null ? accessToken.id : null, ['client', 'digest']),
+					this.noteReactionsRepository.find({ where: { userId: me.id, noteId: In(candidateIds) }, select: { noteId: true } }),
+					this.noteFavoritesRepository.find({ where: { userId: me.id, noteId: In(candidateIds) }, select: { noteId: true } }),
+					this.notesRepository.createQueryBuilder('r')
+						.select('r.renoteId', 'noteId')
+						.where('r.userId = :meId', { meId: me.id })
+						.andWhere('r.renoteId IN (:...candidateIds)', { candidateIds })
+						.getRawMany<{ noteId: string }>(),
+				]);
+
+				const excludedIds = extractValidDigestSeenIds(seenItems, nowMs);
+				for (const { noteId } of [...reactions, ...favorites, ...renotes]) {
+					excludedIds.add(noteId);
+				}
+				allCandidates = allCandidates.filter(n => !excludedIds.has(n.id));
+				if (allCandidates.length === 0) return [];
+			}
 
 			const candidateAuthorIds = Array.from(new Set(allCandidates.map(n => n.userId)));
 
@@ -249,7 +279,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}
 				}
 
-				const reactionsCount = Object.values(note.reactions ?? {}).reduce(
+				const reactionsCount = Object.values(note.reactions).reduce(
 					(sum, n) => sum + (Number.isFinite(n) ? n : 0),
 					0,
 				);
@@ -266,8 +296,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: note.userId,
 					createdAtMs: this.idService.parse(note.id).date.getTime(),
 					reactionsCount,
-					renoteCount: note.renoteCount ?? 0,
-					repliesCount: note.repliesCount ?? 0,
+					renoteCount: note.renoteCount,
+					repliesCount: note.repliesCount,
 					authorFollowersCount: note.user?.followersCount ?? 0,
 					socialNoteHits: circleNoteHits.get(note.id) ?? 0,
 					socialAuthorFollowers: authorFollowCounts.get(note.userId) ?? 0,
@@ -278,6 +308,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const ranked = rankStrollCandidates(inputs, {
 				nowMs,
 				rankingMode: ps.rankingMode as StrollRankingMode,
+				deprioritizeIds: ps.deprioritizeIds?.length ? new Set(ps.deprioritizeIds) : undefined,
 			});
 
 			const pageIds = ranked.slice(ps.offset, ps.offset + ps.limit).map(item => item.id);
@@ -382,10 +413,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		const tags = new Set<string>();
 		for (const n of myNotes) {
-			for (const t of n.tags ?? []) tags.add(t.toLowerCase());
+			for (const t of n.tags) tags.add(t.toLowerCase());
 		}
 		for (const row of reactedNotes) {
-			for (const t of row.tags ?? []) tags.add(t.toLowerCase());
+			for (const t of row.tags) tags.add(t.toLowerCase());
 		}
 		return tags;
 	}

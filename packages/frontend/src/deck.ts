@@ -72,6 +72,7 @@ export type Column = {
 	strollMatchProfileLang?: boolean;
 	strollWindowDays?: 3 | 7;
 	strollWithBots?: boolean;
+	strollShowSeen?: boolean;
 	soundSetting?: SoundStore;
 };
 

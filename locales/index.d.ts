@@ -12669,6 +12669,10 @@ export interface Locale extends ILocale {
     };
     "_stroll": {
         /**
+         * Show read notes
+         */
+        "showSeen": string;
+        /**
          * Source
          */
         "scope": string;

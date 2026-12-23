@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="queue > 0" :class="$style.new"><button class="_buttonPrimary" :class="$style.newButton" @click="top()">{{ i18n.ts.newNoteRecived }}</button></div>
 		<MkTimeline
 			ref="tlComponent"
-			:key="src + withRenotes + (src === 'stroll' ? strollWithBots : withBots) + withReplies + onlyFiles + withSensitive + (src === 'stroll' ? `${strollScope}:${strollUnfollowedOnly}:${strollRankingMode}:${strollMatchProfileLang}:${strollWindowDays}` : '')"
+			:key="src === 'stroll' ? src : src + withRenotes + withBots + withReplies + onlyFiles + withSensitive"
 			:class="$style.tl"
 			:src="src.split(':')[0]"
 			:list="src.split(':')[1]"
@@ -29,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:strollRankingMode="strollRankingMode"
 			:strollMatchProfileLang="strollMatchProfileLang"
 			:strollWindowDays="strollWindowDays"
+			:strollShowSeen="strollShowSeen"
 			:sound="true"
 			@queue="queueUpdated"
 		/>
@@ -41,8 +42,8 @@ import { computed, watch, provide, useTemplateRef, ref, onMounted, onActivated }
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
-import { DIGEST_WINDOW_OPTIONS } from '@/utility/digest-timeline.js';
 import type { DigestWindowHours } from '@/utility/digest-timeline.js';
+import { DIGEST_WINDOW_OPTIONS } from '@/utility/digest-timeline.js';
 import MkTimeline from '@/components/MkTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
@@ -58,6 +59,8 @@ import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router';
+
+defineOptions({ name: 'TimelinePage' });
 
 provide('shouldOmitHeaderTitle', true);
 
@@ -193,6 +196,13 @@ const strollWindowDays = computed<3 | 7>({
 			...store.s.strollOptions,
 			windowDays: x,
 		});
+	},
+});
+
+const strollShowSeen = computed<boolean>({
+	get: () => store.r.strollOptions.value.showSeen ?? false,
+	set: (showSeen) => {
+		store.set('strollOptions', { ...store.s.strollOptions, showSeen });
 	},
 });
 
@@ -435,6 +445,10 @@ const headerActions = computed(() => {
 						ref: strollWithBots,
 					}, {
 						type: 'switch',
+						text: i18n.ts._stroll.showSeen,
+						ref: strollShowSeen,
+					}, {
+						type: 'switch',
 						text: i18n.ts.withSensitive,
 						ref: withSensitive,
 					}, {
@@ -542,7 +556,7 @@ const headerActions = computed(() => {
 		tmp.unshift({
 			icon: 'ti ti-refresh',
 			text: i18n.ts.reload,
-			handler: (ev: Event) => {
+			handler: () => {
 				tlComponent.value?.reloadTimeline();
 			},
 		});

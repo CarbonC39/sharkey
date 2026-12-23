@@ -26,6 +26,40 @@ export type ScoredStrollCandidate = {
 	createdAtMs: number;
 };
 
+export const STROLL_DEPRIORITIZE_MULTIPLIER = 0.5;
+
+const DAY_MS = 86_400_000;
+const MAX_SEEN_DAY_BUCKETS = 16;
+const MAX_IDS_PER_DAY = 2000;
+const SEEN_DAY_KEY = /^seen:(\d{4}-\d{2}-\d{2})$/;
+
+export function extractValidDigestSeenIds(
+	items: readonly { key: string; value: unknown }[],
+	nowMs: number,
+	retentionDays = 14,
+): Set<string> {
+	const seenIds = new Set<string>();
+	const days = new Set<string>();
+	for (const { key, value } of items) {
+		const day = SEEN_DAY_KEY.exec(key)?.[1];
+		if (day == null || days.has(day) || !Array.isArray(value)) continue;
+
+		const midnight = Date.parse(`${day}T00:00:00Z`);
+		if (!Number.isFinite(midnight) || midnight < nowMs - retentionDays * DAY_MS || midnight > nowMs + 2 * DAY_MS) continue;
+		if (new Date(midnight).toISOString().slice(0, 10) !== day) continue;
+
+		days.add(day);
+		let count = 0;
+		for (const id of value) {
+			if (typeof id !== 'string') continue;
+			seenIds.add(id);
+			if (++count === MAX_IDS_PER_DAY) break;
+		}
+		if (days.size === MAX_SEEN_DAY_BUCKETS) break;
+	}
+	return seenIds;
+}
+
 const URL_RE = /https?:\/\/\S+/gi;
 const MENTION_RE = /(?:^|[\s(])@[\w.-]+(?:@[\w.-]+)?/g;
 const CUSTOM_EMOJI_RE = /:[a-zA-Z0-9_+-]+(?:@[a-zA-Z0-9.-]+)?:/g;
@@ -190,12 +224,14 @@ export function rankStrollCandidates(
 	options: {
 		nowMs: number;
 		rankingMode: StrollRankingMode;
+		deprioritizeIds?: ReadonlySet<string>;
 	},
 ): ScoredStrollCandidate[] {
 	const scored: ScoredStrollCandidate[] = candidates.map(c => ({
 		id: c.id,
 		userId: c.userId,
-		score: scoreStrollCandidate(c, options.nowMs, options.rankingMode),
+		score: scoreStrollCandidate(c, options.nowMs, options.rankingMode)
+			* (options.deprioritizeIds?.has(c.id) ? STROLL_DEPRIORITIZE_MULTIPLIER : 1),
 		createdAtMs: c.createdAtMs,
 	}));
 
