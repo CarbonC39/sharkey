@@ -262,6 +262,7 @@ _timelines:
   dispatch: "上奏"
   bubble: "バブル"
 _stroll:
+  showSeen: "既読のノートを表示"
   scope: "範囲"
   scopeAll: "すべて"
   scopeRemote: "リモートのみ"

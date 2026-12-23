@@ -252,3 +252,13 @@ export function rankStrollCandidates(
 
 	return deduped;
 }
+
+export function paginateStrollResults(
+	ranked: readonly ScoredStrollCandidate[],
+	{ limit, offset, excludeIds }: { limit: number; offset: number; excludeIds: ReadonlySet<string> },
+): ScoredStrollCandidate[] {
+	if (excludeIds.size > 0) {
+		return ranked.filter(item => !excludeIds.has(item.id)).slice(0, limit);
+	}
+	return ranked.slice(offset, offset + limit);
+}

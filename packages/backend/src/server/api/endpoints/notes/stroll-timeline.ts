@@ -27,6 +27,7 @@ import {
 	extractValidDigestSeenIds,
 	matchesTargetLang,
 	normalizeProfileLang,
+	paginateStrollResults,
 	rankStrollCandidates,
 	type StrollCandidateInput,
 	type StrollRankingMode,
@@ -67,6 +68,7 @@ export const paramDef = {
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 50, default: 15 },
 		offset: { type: 'integer', minimum: 0, maximum: 500, default: 0 },
+		excludeIds: { type: 'array', items: { type: 'string', format: 'misskey:id' }, maxItems: 300, default: [] },
 		scope: { type: 'string', enum: ['all', 'remote', 'local'], default: 'all' },
 		unfollowedOnly: { type: 'boolean', default: true },
 		rankingMode: { type: 'string', enum: ['balanced', 'popular'], default: 'balanced' },
@@ -115,23 +117,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const sinceMs = nowMs - ps.windowDays * 24 * 3600_000;
 			const sinceId = this.idService.gen(sinceMs);
 
-			const [meProfile, myFollowings] = await Promise.all([
+			const [meProfile, circleFollowings] = await Promise.all([
 				ps.matchProfileLang
 					? this.userProfilesRepository.findOne({ where: { userId: me.id }, select: { userId: true, lang: true } })
 					: Promise.resolve(null),
 				this.followingsRepository.find({
 					where: { followerId: me.id },
 					select: { followeeId: true },
+					order: { id: 'DESC' },
 					take: CIRCLE_USER_CAP,
 				}),
 			]);
 
 			const targetLang = ps.matchProfileLang ? normalizeProfileLang(meProfile?.lang) : null;
-			const myFollowingIds = myFollowings.map(f => f.followeeId);
-			const myFollowingSet = new Set<string>(myFollowingIds);
 
 			// Use viewer's following circle; for newcomers (< 3 follows), fall back to active local users.
-			let circleUserIds = myFollowingIds;
+			let circleUserIds = circleFollowings.map(f => f.followeeId);
 			if (circleUserIds.length < 3) {
 				const localActive = await this.usersRepository.createQueryBuilder('u')
 					.select(['u.id'])
@@ -190,7 +191,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					sinceId,
 					scope: ps.scope as StrollScope,
 					unfollowedOnly: ps.unfollowedOnly,
-					myFollowingIds,
 					withBots: ps.withBots,
 					withFiles: ps.withFiles,
 					limit: RECENT_CANDIDATE_CAP,
@@ -200,7 +200,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						sinceId,
 						scope: ps.scope as StrollScope,
 						unfollowedOnly: ps.unfollowedOnly,
-						myFollowingIds,
 						withBots: ps.withBots,
 						withFiles: ps.withFiles,
 						noteIds: circleCandidateIds,
@@ -213,7 +212,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const noteById = new Map<string, MiNote>();
 			for (const note of [...circleNotes, ...recentNotes]) {
 				if (!noteById.has(note.id)) {
-					if (ps.unfollowedOnly && myFollowingSet.has(note.userId)) continue;
 					noteById.set(note.id, note);
 				}
 			}
@@ -311,7 +309,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				deprioritizeIds: ps.deprioritizeIds?.length ? new Set(ps.deprioritizeIds) : undefined,
 			});
 
-			const pageIds = ranked.slice(ps.offset, ps.offset + ps.limit).map(item => item.id);
+			const pageIds = paginateStrollResults(ranked, {
+				limit: ps.limit,
+				offset: ps.offset,
+				excludeIds: new Set(ps.excludeIds),
+			}).map(item => item.id);
 			const pageNotes = pageIds
 				.map(id => noteById.get(id))
 				.filter((n): n is MiNote => n != null);
@@ -327,7 +329,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			sinceId: string;
 			scope: StrollScope;
 			unfollowedOnly: boolean;
-			myFollowingIds: string[];
 			withBots: boolean;
 			withFiles: boolean;
 			noteIds?: string[];
@@ -363,8 +364,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			query.andWhere('note.userHost IS NOT NULL');
 		}
 
-		if (opts.unfollowedOnly && opts.myFollowingIds.length > 0) {
-			query.andWhere('note.userId NOT IN (:...myFollowingIds)', { myFollowingIds: opts.myFollowingIds });
+		if (opts.unfollowedOnly) {
+			query.andWhere(
+				'NOT EXISTS (SELECT 1 FROM "following" f WHERE f."followerId" = :meId AND f."followeeId" = note."userId")',
+				{ meId: me.id },
+			);
 		}
 
 		if (!opts.withBots) {

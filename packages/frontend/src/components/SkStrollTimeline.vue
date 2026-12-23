@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:data-stroll-note-id="note.id"
 				@click.capture="onNoteClick($event, note.id)"
 			>
-				<DynamicNote :key="note.id" :class="$style.note" :note="note" :withHardMute="true" :data-scroll-anchor="note.id" @reaction="markRead(note.id)"/>
+				<DynamicNote :key="`${refreshVersion}:${note.id}`" :class="$style.note" :note="note" :withHardMute="true" :data-scroll-anchor="note.id" @reaction="markRead(note.id)"/>
 			</div>
 		</div>
 
@@ -85,6 +85,7 @@ const noGap = !prefer.s.showGapBetweenNotesInTimeline;
 const rootEl = useTemplateRef<HTMLElement>('rootEl');
 const sentinelEl = useTemplateRef<HTMLElement>('sentinelEl');
 const items = ref<Misskey.entities.Note[]>([]);
+const refreshVersion = ref(0);
 const loading = ref(true);
 const loadingMore = ref(false);
 const refreshing = ref(false);
@@ -112,7 +113,6 @@ const queryOptions = computed(() => ({
 
 let activeQuery = queryOptions.value;
 let activeDeprioritizeIds: string[] = [];
-let fetchedOffset = 0;
 let loadGeneration = 0;
 let lastLoadedAt = 0;
 let lastCheckAt = 0;
@@ -125,9 +125,9 @@ function markRead(noteId: string) {
 
 function onNoteClick(ev: MouseEvent, noteId: string) {
 	const target = ev.target;
-	if (!(target instanceof HTMLElement)) return;
+	if (!(target instanceof Element)) return;
 	const link = target.closest('a[href]');
-	if (link?.getAttribute('href')?.startsWith('/notes/') || target.closest('footer button')) {
+	if (link?.getAttribute('href')?.startsWith('/notes/')) {
 		markRead(noteId);
 	}
 }
@@ -184,15 +184,17 @@ function updateExposureObserver() {
 
 type StrollRequest = typeof queryOptions.value & {
 	deprioritizeIds: string[];
+	excludeIds: string[];
 	offset: number;
 	limit: number;
 };
 
-function requestPage(query: typeof queryOptions.value, deprioritizeIds: string[], offset: number, limit: number) {
+function requestPage(query: typeof queryOptions.value, deprioritizeIds: string[], limit: number, excludeIds: string[] = []) {
 	return misskeyApi<Misskey.entities.Note[], 'notes/stroll-timeline', StrollRequest>('notes/stroll-timeline', {
 		...query,
 		deprioritizeIds,
-		offset,
+		excludeIds,
+		offset: 0,
 		limit,
 	});
 }
@@ -204,17 +206,17 @@ async function fetchMore(): Promise<void> {
 	loadingMore.value = true;
 	loadMoreError.value = false;
 	try {
-		const res = await requestPage(activeQuery, activeDeprioritizeIds, fetchedOffset, MORE_LIMIT);
+		const displayedIds = items.value.map(note => note.id);
+		const res = await requestPage(activeQuery, activeDeprioritizeIds, MORE_LIMIT, displayedIds.slice(-300));
 		if (gen !== loadGeneration) return;
 
-		fetchedOffset += res.length;
-		more.value = res.length === MORE_LIMIT;
-		const knownIds = new Set(items.value.map(note => note.id));
+		const knownIds = new Set(displayedIds);
 		for (const note of res) {
 			if (knownIds.has(note.id)) continue;
 			knownIds.add(note.id);
 			items.value.push(note);
 		}
+		more.value = res.length === MORE_LIMIT && items.value.length > displayedIds.length;
 	} catch {
 		if (gen === loadGeneration) loadMoreError.value = true;
 	} finally {
@@ -222,10 +224,19 @@ async function fetchMore(): Promise<void> {
 	}
 }
 
-async function loadFirstPage(silent: boolean): Promise<void> {
+async function loadFirstPage({ silent, reset }: { silent: boolean; reset: boolean }): Promise<void> {
 	const gen = ++loadGeneration;
 	const query = queryOptions.value;
 	const deprioritizeIds = Array.from(exposedIds).slice(-MAX_EXPOSED_IDS);
+	if (reset) {
+		activeQuery = query;
+		items.value = [];
+		more.value = false;
+		loadError.value = false;
+		loadMoreError.value = false;
+		staleRefreshAvailable.value = false;
+		lastLoadedAt = 0;
+	}
 	loading.value = !silent && items.value.length === 0;
 	refreshing.value = !loading.value;
 	loadingMore.value = false;
@@ -234,14 +245,14 @@ async function loadFirstPage(silent: boolean): Promise<void> {
 		await seenStore?.flush({ timeoutMs: 1500 }).catch(() => {});
 		if (gen !== loadGeneration) return;
 
-		const res = await requestPage(query, deprioritizeIds, 0, INITIAL_LIMIT);
+		const res = await requestPage(query, deprioritizeIds, INITIAL_LIMIT);
 		if (gen !== loadGeneration) return;
 
 		// Keep the pagination snapshot tied to the displayed first page.
 		activeQuery = query;
 		activeDeprioritizeIds = deprioritizeIds;
 		items.value = res;
-		fetchedOffset = res.length;
+		refreshVersion.value++;
 		more.value = res.length === INITIAL_LIMIT;
 		lastLoadedAt = Date.now();
 		staleRefreshAvailable.value = false;
@@ -258,11 +269,11 @@ async function loadFirstPage(silent: boolean): Promise<void> {
 }
 
 function reloadTimeline() {
-	return loadFirstPage(false);
+	return loadFirstPage({ silent: false, reset: false });
 }
 
 function silentRefresh() {
-	return loadFirstPage(true);
+	return loadFirstPage({ silent: true, reset: false });
 }
 
 function refreshFromTop() {
@@ -305,7 +316,7 @@ watch([sentinelEl, canAutoFetchMore], ([el, enabled]) => {
 }, { flush: 'post' });
 
 watch([queryOptions, () => props.withSensitive], () => {
-	void reloadTimeline();
+	void loadFirstPage({ silent: false, reset: true });
 });
 
 onMounted(() => {
