@@ -38,11 +38,17 @@ class MainChannel extends NoteChannel {
 	@bindThis
 	private async onEvent(data: MainEventPayload): Promise<void> {
 		switch (data.type) {
+			case 'registryUpdated': {
+				// Do not leak native client registry updates (e.g. client/digest seen history) to third-party access tokens.
+				if (this.connection.client.token != null) return;
+				break;
+			}
 			case 'notification': {
 				// Ignore notifications from instances the user has muted
 				if (isUserFromMutedInstance(data.body, this.userMutedInstances)) return;
-				if (data.body.userId) {
-					const relation = await this.cacheService.getUserRelation(this.user!.id, data.body.userId);
+				const user = this.user;
+				if (data.body.userId && user) {
+					const relation = await this.cacheService.getUserRelation(user.id, data.body.userId);
 					if (relation.isMuting) return;
 				}
 

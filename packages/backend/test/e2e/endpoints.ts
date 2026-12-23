@@ -323,11 +323,11 @@ describe('Endpoints', () => {
 				reaction: ':same_name@second.example:',
 			}, alice);
 
-			assert.strictEqual(res.status, 204);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'CANNOT_USE_REMOTE_CUSTOM_EMOJI');
 			const reactions = await api('notes/reactions', { noteId: bobPost.id });
 			const aliceReaction = reactions.body.find((item: { user: { id: string } }) => item.user.id === alice.id);
-			assert.ok(aliceReaction);
-			assert.strictEqual(aliceReaction.type, '\u2764');
+			assert.strictEqual(aliceReaction, undefined);
 		});
 
 		test('role制限付きremote絵文字は権限なしでは再利用できない', async () => {
@@ -341,16 +341,23 @@ describe('Endpoints', () => {
 				['role-required-for-remote-reaction'],
 			);
 
+			const initial = await api('notes/reactions/create', {
+				noteId: bobPost.id,
+				reaction: '🚀',
+			}, alice);
+			assert.strictEqual(initial.status, 204);
+
 			const res = await api('notes/reactions/create', {
 				noteId: bobPost.id,
 				reaction,
 			}, alice);
 
-			assert.strictEqual(res.status, 204);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'CANNOT_USE_REMOTE_CUSTOM_EMOJI');
 			const reactions = await api('notes/reactions', { noteId: bobPost.id });
 			const aliceReaction = reactions.body.find((item: { user: { id: string } }) => item.user.id === alice.id);
 			assert.ok(aliceReaction);
-			assert.strictEqual(aliceReaction.type, '\u2764');
+			assert.strictEqual(aliceReaction.type, '🚀');
 		});
 
 		test('二重にリアクションすると上書きされる', async () => {

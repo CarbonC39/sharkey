@@ -13,6 +13,8 @@ import { prefer } from '@/preferences.js';
 import { useStream } from '@/stream.js';
 import { $i } from '@/i.js';
 
+const MAX_SUBSCRIPTIONS = 256;
+
 export function useGroupedNotes(paging: Readonly<Ref<ComponentExposed<typeof MkPagination> | null>>) {
 	const notes = computed(() => Array.from(paging.value?.items.values() ?? []) as Misskey.entities.Note[]);
 	const groupedNotes = computed(() => groupRenotes(notes.value, prefer.s.groupRenotes));
@@ -21,9 +23,28 @@ export function useGroupedNotes(paging: Readonly<Ref<ComponentExposed<typeof MkP
 
 	// Hidden renotes still need deletion events, so undoing a renote removes its
 	// author from the group and deleting the representative reveals the next one.
-	watch(() => prefer.s.groupRenotes ? notes.value.flatMap(note =>
-		Misskey.note.isPureRenote(note) ? [note.id, note.renote.id] : [note.id]) : [], ids => {
-		const next = new Set(ids);
+	watch(() => {
+		const ids = new Set<string>();
+		if (!prefer.s.groupRenotes) return ids;
+
+		for (const note of notes.value) {
+			ids.add(note.id);
+			if (ids.size === MAX_SUBSCRIPTIONS) return ids;
+			if (Misskey.note.isPureRenote(note)) ids.add(note.renote.id);
+			if (ids.size === MAX_SUBSCRIPTIONS) return ids;
+		}
+
+		for (const item of paging.value?.queue.values() ?? []) {
+			const note = item as Misskey.entities.Note;
+			if (!Misskey.note.isPureRenote(note)) continue;
+			ids.add(note.id);
+			if (ids.size === MAX_SUBSCRIPTIONS) break;
+			ids.add(note.renote.id);
+			if (ids.size === MAX_SUBSCRIPTIONS) break;
+		}
+
+		return ids;
+	}, next => {
 		for (const id of subscribed) if (!next.has(id)) stream?.send('un', { id });
 		for (const id of next) if (!subscribed.has(id)) stream?.send('s', { id });
 		subscribed = next;

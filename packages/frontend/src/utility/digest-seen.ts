@@ -64,6 +64,23 @@ const defaultStorage: DigestSeenStorage = {
 	removeItem: (key) => miLocalStorage.removeItem(key as `miux:${string}`),
 };
 
+async function withTimeout<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
+	let timer: number | undefined;
+	void request.catch(() => {});
+	try {
+		const timeout = new Promise<never>((_, reject) => {
+			timer = window.setTimeout(() => reject(new Error('Registry request timed out')), timeoutMs);
+		});
+		return await Promise.race([request, timeout]);
+	} finally {
+		if (timer !== undefined) window.clearTimeout(timer);
+	}
+}
+
+function wait(ms: number): Promise<void> {
+	return new Promise(resolve => window.setTimeout(resolve, ms));
+}
+
 export function createDigestSeenStore(options: {
 	userId: string;
 	api?: DigestSeenApi;
@@ -71,15 +88,26 @@ export function createDigestSeenStore(options: {
 	now?: () => number;
 	debounceMs?: number;
 	syncTimeoutMs?: number;
+	removeDelayMs?: number;
+	removeRetryDelayMs?: number;
 }) {
 	const api = options.api ?? defaultApi;
 	const storage = options.storage ?? defaultStorage;
 	const now = options.now ?? (() => Date.now());
 	const debounceMs = options.debounceMs ?? 3500;
+	const syncTimeoutMs = options.syncTimeoutMs ?? REMOTE_SYNC_TIMEOUT_MS;
+	const removeDelayMs = options.removeDelayMs ?? 550;
+	const removeRetryDelayMs = options.removeRetryDelayMs ?? 1200;
 	const storageKey = `miux:digestSeen:${options.userId}`;
 
 	const buckets = new Map<string, Set<string>>();
 	const dirtyKeys = new Set<string>();
+	let hasSyncedRemote = false;
+	let syncPromise: Promise<Set<string>> | null = null;
+	let clearPromise: Promise<{ ok: boolean; failedKeys: string[] }> | null = null;
+	let clearGeneration = 0;
+	let removalQueue = Promise.resolve<string[]>([]);
+	let nextRemovalAt = 0;
 	let flushTimer: number | null = null;
 	let flushPromise: Promise<void> | null = null;
 
@@ -173,31 +201,28 @@ export function createDigestSeenStore(options: {
 		}
 	}
 
-	async function flush(): Promise<void> {
+	async function flushPending(): Promise<void> {
 		if (flushTimer != null) {
 			window.clearTimeout(flushTimer);
 			flushTimer = null;
 		}
-		if (dirtyKeys.size === 0) return;
-		if (flushPromise) {
-			await flushPromise;
-			if (dirtyKeys.size === 0) return;
-		}
+		while (flushPromise) await flushPromise;
+		if (dirtyKeys.size === 0 || clearPromise) return;
 
-		const keysToSync = Array.from(dirtyKeys);
-		for (const key of keysToSync) {
-			dirtyKeys.delete(key);
-		}
-
+		const generation = clearGeneration;
 		flushPromise = (async () => {
-			for (const key of keysToSync) {
+			if (!hasSyncedRemote) await syncFromRemote();
+			if (!hasSyncedRemote) return;
+
+			for (const key of Array.from(dirtyKeys)) {
+				if (generation !== clearGeneration) return;
+				dirtyKeys.delete(key);
 				const set = buckets.get(key);
 				if (!set || set.size === 0) continue;
 				try {
-					await api.set(DIGEST_REGISTRY_SCOPE, key, Array.from(set));
+					await withTimeout(api.set(DIGEST_REGISTRY_SCOPE, key, Array.from(set)), syncTimeoutMs);
 				} catch {
-					// Re-mark dirty to retry later
-					dirtyKeys.add(key);
+					if (generation === clearGeneration) dirtyKeys.add(key);
 				}
 			}
 		})().finally(() => {
@@ -207,23 +232,61 @@ export function createDigestSeenStore(options: {
 		await flushPromise;
 	}
 
-	async function syncFromRemote(): Promise<void> {
-		let remote: Record<string, unknown> | undefined;
-		let timer: number | undefined;
-		try {
-			const timeout = new Promise<undefined>(resolve => {
-				timer = window.setTimeout(resolve, options.syncTimeoutMs ?? REMOTE_SYNC_TIMEOUT_MS);
-			});
-			const request = api.getAll(DIGEST_REGISTRY_SCOPE);
-			void request.catch(() => {});
-			remote = await Promise.race([request, timeout]);
-		} catch {
-			return;
-		} finally {
-			if (timer !== undefined) window.clearTimeout(timer);
+	async function flush({ timeoutMs }: { timeoutMs?: number } = {}): Promise<void> {
+		const pending = flushPending();
+		if (timeoutMs === undefined) {
+			await pending;
+		} else {
+			await withTimeout(pending, timeoutMs).catch(() => {});
 		}
-		if (remote === undefined) return;
+	}
 
+	async function readRemote(): Promise<Record<string, unknown>> {
+		try {
+			return await withTimeout(api.getAll(DIGEST_REGISTRY_SCOPE), syncTimeoutMs);
+		} catch (err) {
+			if ((err as { code?: string } | null)?.code === 'NO_SUCH_KEY') return {};
+			throw err;
+		}
+	}
+
+	async function removeRemoteKey(key: string, retry = true): Promise<boolean> {
+		const delay = nextRemovalAt - Date.now();
+		if (delay > 0) await wait(delay);
+		nextRemovalAt = Date.now() + removeDelayMs;
+		try {
+			await withTimeout(api.remove(DIGEST_REGISTRY_SCOPE, key), syncTimeoutMs);
+			return true;
+		} catch (err) {
+			const error = err as { code?: string; id?: string; status?: number; statusCode?: number; httpStatusCode?: number } | null;
+			if (error?.code === 'NO_SUCH_KEY') return true;
+			const rateLimited = error?.code === 'RATE_LIMIT_EXCEEDED' ||
+				error?.id === 'd5826d14-3982-4d2e-8011-b9e9f02499ef' || error?.id?.startsWith('4090502b-') ||
+				error?.status === 429 || error?.statusCode === 429 || error?.httpStatusCode === 429;
+			if (!retry || !rateLimited) return false;
+			if (removeRetryDelayMs > 0) await wait(removeRetryDelayMs);
+			return removeRemoteKey(key, false);
+		}
+	}
+
+	function removeRemoteKeys(keys: Iterable<string>): Promise<string[]> {
+		removalQueue = removalQueue.then(async () => {
+			const failedKeys: string[] = [];
+			for (const key of keys) {
+				if (!(await removeRemoteKey(key))) failedKeys.push(key);
+			}
+			return failedKeys;
+		});
+		return removalQueue;
+	}
+
+	async function mergeRemote(): Promise<Set<string>> {
+		const learnedIds = new Set<string>();
+		const remote = await readRemote().catch(() => undefined);
+		if (!remote || clearPromise) return learnedIds;
+		hasSyncedRemote = true;
+
+		const previousIds = getSnapshot();
 		const currentMs = now();
 		const expiredKeys: string[] = [];
 		for (const [key, value] of Object.entries(remote)) {
@@ -231,23 +294,38 @@ export function createDigestSeenStore(options: {
 			if (isExpiredDayKey(key, currentMs)) {
 				expiredKeys.push(key);
 				buckets.delete(key);
+				dirtyKeys.delete(key);
 				continue;
 			}
 			if (!Array.isArray(value)) continue;
 			const ids = value.filter((v): v is string => typeof v === 'string');
-			if (ids.length > 0) {
-				mergeDayIds(key, ids);
+			if (ids.length === 0) continue;
+
+			// When trimming a merged bucket, keep pending local additions at the end.
+			const local = buckets.get(key);
+			const merged = new Set([...ids.filter(id => !local?.has(id)), ...(local ?? [])]);
+			const retained = Array.from(merged).slice(-MAX_IDS_PER_DAY);
+			buckets.set(key, new Set(retained));
+			for (const id of retained) {
+				if (!previousIds.has(id)) learnedIds.add(id);
 			}
 		}
 
 		saveToLocal();
+		if (expiredKeys.length > 0) void removeRemoteKeys(expiredKeys);
+		return learnedIds;
+	}
 
-		for (const key of expiredKeys) {
-			void api.remove(DIGEST_REGISTRY_SCOPE, key).catch(() => {});
-		}
+	function syncFromRemote(): Promise<Set<string>> {
+		if (clearPromise) return Promise.resolve(new Set());
+		syncPromise ??= mergeRemote().finally(() => {
+			syncPromise = null;
+		});
+		return syncPromise;
 	}
 
 	function applyRegistryUpdate(payload: RegistryUpdatePayload): boolean {
+		if (clearPromise) return false;
 		if (
 			payload.scope.length !== DIGEST_REGISTRY_SCOPE.length ||
 			payload.scope.some((segment, i) => segment !== DIGEST_REGISTRY_SCOPE[i])
@@ -266,35 +344,31 @@ export function createDigestSeenStore(options: {
 		return changed;
 	}
 
-	async function clearAll(): Promise<void> {
-		if (flushTimer != null) {
-			window.clearTimeout(flushTimer);
-			flushTimer = null;
-		}
+	function clearAll(): Promise<{ ok: boolean; failedKeys: string[] }> {
+		if (clearPromise) return clearPromise;
+		dispose();
+		clearGeneration++;
 		dirtyKeys.clear();
+		hasSyncedRemote = false;
 
-		const keysToRemove = new Set<string>(buckets.keys());
+		const keysToRemove = new Set(buckets.keys());
 		buckets.clear();
 		storage.removeItem(storageKey);
 
-		try {
-			const remote = await api.getAll(DIGEST_REGISTRY_SCOPE);
-			for (const key of Object.keys(remote)) {
-				if (key.startsWith(SEEN_KEY_PREFIX)) {
-					keysToRemove.add(key);
-				}
+		clearPromise = (async () => {
+			await Promise.all([flushPromise, syncPromise]);
+			const remote = await readRemote().catch(() => undefined);
+			for (const key of Object.keys(remote ?? {})) {
+				if (key.startsWith(SEEN_KEY_PREFIX)) keysToRemove.add(key);
 			}
-		} catch {
-			// Ignore remote read failure
-		}
 
-		for (const key of keysToRemove) {
-			try {
-				await api.remove(DIGEST_REGISTRY_SCOPE, key);
-			} catch {
-				// Ignore individual removal error
-			}
-		}
+			const failedKeys = await removeRemoteKeys(keysToRemove);
+			return { ok: remote !== undefined && failedKeys.length === 0, failedKeys };
+		})().finally(() => {
+			clearPromise = null;
+			if (dirtyKeys.size > 0) scheduleFlush();
+		});
+		return clearPromise;
 	}
 
 	function dispose() {

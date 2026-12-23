@@ -13,7 +13,6 @@ import { isLocalUser, isRemoteUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
 import { IdService } from '@/core/IdService.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
-import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import PerUserReactionsChart from '@/core/chart/charts/per-user-reactions.js';
@@ -172,36 +171,39 @@ export class ReactionService implements OnModuleInit {
 				const remoteCustom = reaction.match(decodeCustomEmojiRegexp);
 				const remoteHost = remoteCustom?.[2] === '.' ? null : this.utilityService.toPunyNullable(remoteCustom?.[2]);
 
-				// Only reuse a remote emoji already attached to this note by its author,
+				// Only reuse a qualified emoji already attached to this note by its author,
 				// or one already used as a reaction here. The API never accepts an emoji
 				// URL from the client; the canonical (name, host) must already be known.
-				if (remoteCustom?.[1] != null && remoteHost != null && !this.utilityService.isSelfHost(remoteHost)) {
+				if (remoteCustom?.[1] != null && remoteHost != null) {
 					const name = remoteCustom[1];
-					const canonicalReaction = `:${name}@${remoteHost}:`;
+					const selfHost = this.utilityService.isSelfHost(remoteHost);
+					const canonicalReaction = selfHost ? `:${name}:` : `:${name}@${remoteHost}:`;
 					const alreadyUsedOnNote = await this.noteReactionsRepository.existsBy({
 						noteId: note.id,
 						reaction: canonicalReaction,
 					});
-					const usedInNote = note.userHost != null &&
-						this.utilityService.toPuny(note.userHost) === remoteHost &&
+					const usedInNote = (selfHost
+						? note.userHost == null
+						: note.userHost != null && this.utilityService.toPuny(note.userHost) === remoteHost) &&
 						note.emojis.includes(name);
-					const emojiKey = encodeEmojiKey({ name, host: remoteHost });
+					const emojiKey = encodeEmojiKey({ name, host: selfHost ? null : remoteHost });
 					const emoji = (alreadyUsedOnNote || usedInNote)
 						? await this.customEmojiService.emojisByKeyCache.fetchMaybe(emojiKey)
 						: null;
-					const canUseEmoji = emoji != null && (
+					const canUseEmoji = emoji != null && (!selfHost || !emoji.localOnly) && (
 						emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0
 						|| (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id))
 					);
 
 					if (
 						canUseEmoji &&
-						emoji != null &&
-						this.utilityService.isFederationAllowedHost(remoteHost) &&
-						!this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, remoteHost) &&
+						(selfHost || (this.utilityService.isFederationAllowedHost(remoteHost) &&
+							!this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, remoteHost))) &&
 						!((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive)
 					) {
 						reaction = canonicalReaction;
+					} else if (user.host == null) {
+						throw new IdentifiableError('4b8d19e5-5f93-4e28-9c6b-7b4372821e68', 'Cannot react with this remote custom emoji.');
 					} else {
 						reaction = FALLBACK;
 					}
@@ -491,7 +493,7 @@ export function decodeReaction(str: string): DecodedReaction {
 
 	if (custom) {
 		const name = custom[1];
-		const host = custom[2] ?? null;
+		const host = custom.at(2) ?? null;
 
 		return {
 			reaction: `:${name}@${host ?? '.'}:`,	// ローカル分は@以降を省略するのではなく.にする

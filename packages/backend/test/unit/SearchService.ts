@@ -11,7 +11,7 @@ import type { LoggerService } from '@/core/LoggerService.js';
 import type { QueryService } from '@/core/QueryService.js';
 import type { Config } from '@/config.js';
 import type { MiNote, NotesRepository } from '@/models/_.js';
-import type { MeiliSearch } from 'meilisearch';
+import type { Meilisearch } from 'meilisearch';
 
 type SearchOptions = {
 	offset?: number;
@@ -38,7 +38,7 @@ function createService(rawHitIds: string[], visibleIds: string[]) {
 			search,
 			updateSettings,
 		})),
-	} as unknown as MeiliSearch;
+	} as unknown as Meilisearch;
 
 	const createQueryBuilder = jest.fn(() => {
 		let batchIds: string[] = [];
@@ -138,5 +138,18 @@ describe('SearchService (Meilisearch)', () => {
 		});
 
 		expect(result.map(x => x.id)).toEqual(['visible-c', 'visible-d']);
+	});
+
+	test('limits Meilisearch queries for a deep relevance offset', async () => {
+		const ids = Array.from({ length: 10000 }, (_, i) => `note-${i}`);
+		const { service, search } = createService(ids, ids);
+
+		const result = await service.searchNote('query', null, { order: 'relevance' }, {
+			offset: 9990,
+			limit: 10,
+		});
+
+		expect(result).toEqual([]);
+		expect(search).toHaveBeenCalledTimes(20);
 	});
 });

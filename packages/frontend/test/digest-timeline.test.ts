@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import * as Misskey from 'misskey-js';
 import {
 	buildDigestWindow,
+	createDigestRawTimeline,
 	hasCompletedDigestWindow,
 	isOriginalDigestNote,
 	mergeFetchedRawNotes,
@@ -50,16 +51,30 @@ function makeNote(
 }
 
 describe('digest-timeline', () => {
-	test('continues after a partial page and stops on an empty page or unchanged cursor', () => {
-		const note = makeNote('first', 'alice', 1);
-		const batch = [note];
-		expect(batch.length).toBeLessThan(50);
+	test('appends unique notes and stops on an empty page or unchanged cursor', () => {
+		const first = makeNote('first', 'alice', 1);
+		const second = makeNote('second', 'bob', 2);
+		const timeline = createDigestRawTimeline();
+		const { notes, notesById } = timeline;
 
-		const partial = mergeFetchedRawNotes({ notes: [], rawExhausted: false }, batch);
-		expect(partial.rawExhausted).toBe(false);
-		expect(partial.cursorUntilId).toBe(note.id);
-		expect(mergeFetchedRawNotes(partial, []).rawExhausted).toBe(true);
-		expect(mergeFetchedRawNotes(partial, batch)).toEqual({ ...partial, rawExhausted: true });
+		mergeFetchedRawNotes(timeline, [first]);
+		expect(timeline.rawExhausted).toBe(false);
+		expect(timeline.cursorUntilId).toBe(first.id);
+
+		mergeFetchedRawNotes(timeline, [{ ...first, text: 'duplicate' }, second, second]);
+		expect(timeline.notes).toBe(notes);
+		expect(timeline.notesById).toBe(notesById);
+		expect(notes).toEqual([first, second]);
+		expect(timeline.rawExhausted).toBe(false);
+		expect(timeline.cursorUntilId).toBe(second.id);
+
+		mergeFetchedRawNotes(timeline, [second]);
+		expect(timeline.rawExhausted).toBe(true);
+		expect(notes).toEqual([first, second]);
+
+		const empty = createDigestRawTimeline();
+		mergeFetchedRawNotes(empty, []);
+		expect(empty.rawExhausted).toBe(true);
 	});
 
 	test('resumes and replaces an unfinished window before advancing', () => {
@@ -70,9 +85,10 @@ describe('digest-timeline', () => {
 		const remaining = makeNote('remaining', 'dave', 24);
 		const older = makeNote('older', 'eve', 25);
 
-		let timeline = mergeFetchedRawNotes({ notes: [], rawExhausted: false }, [first]);
-		timeline = mergeFetchedRawNotes(timeline, [second]);
-		timeline = mergeFetchedRawNotes(timeline, [boundary]);
+		const timeline = createDigestRawTimeline();
+		mergeFetchedRawNotes(timeline, [first]);
+		mergeFetchedRawNotes(timeline, [second]);
+		mergeFetchedRawNotes(timeline, [boundary]);
 		expect(hasCompletedDigestWindow(timeline, sinceMs)).toBe(false);
 		const partial = updateDigestWindows([], buildDigestWindow(timeline.notes, {
 			nowMs: NOW,
@@ -83,7 +99,7 @@ describe('digest-timeline', () => {
 		expect(partial.nextWindowIndex).toBe(0);
 		expect(partial.windows[0].entries.map(entry => entry.id)).toEqual(['first', 'second', 'boundary']);
 
-		timeline = mergeFetchedRawNotes(timeline, [boundary, remaining, older]);
+		mergeFetchedRawNotes(timeline, [boundary, remaining, older]);
 		expect(timeline.notes).toEqual([first, second, boundary, remaining, older]);
 		expect(hasCompletedDigestWindow(timeline, sinceMs)).toBe(true);
 		const completed = updateDigestWindows(partial.windows, buildDigestWindow(timeline.notes, {
@@ -238,9 +254,100 @@ describe('digest-seen store', () => {
 
 			const sync = store.syncFromRemote();
 			await vi.advanceTimersByTimeAsync(50);
-			await expect(sync).resolves.toBeUndefined();
+			await expect(sync).resolves.toEqual(new Set());
 			expect(getAll).toHaveBeenCalledWith(DIGEST_REGISTRY_SCOPE);
 			expect(store.getSnapshot().size).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('merges an existing remote bucket before the first write', async () => {
+		const key = formatUtcDayKey(NOW);
+		const set = vi.fn(async () => {});
+		const getAll = vi.fn()
+			.mockRejectedValueOnce(new Error('offline'))
+			.mockResolvedValueOnce({ [key]: ['a'] });
+		const store = createDigestSeenStore({
+			userId: 'me',
+			api: { getAll, set, remove: vi.fn() },
+			storage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+			now: () => NOW,
+		});
+
+		store.markSeen(['b']);
+		await store.flush();
+		expect(set).not.toHaveBeenCalled();
+		await store.flush();
+		expect(set).toHaveBeenCalledExactlyOnceWith(DIGEST_REGISTRY_SCOPE, key, ['a', 'b']);
+		expect(store.getSnapshot()).toEqual(new Set(['a', 'b']));
+	});
+
+	test('bounds waiting for a stuck write and retries the dirty key', async () => {
+		vi.useFakeTimers();
+		try {
+			const set = vi.fn()
+				.mockImplementationOnce(() => new Promise<void>(() => {}))
+				.mockResolvedValueOnce(undefined);
+			const getAll = vi.fn().mockRejectedValue({ code: 'NO_SUCH_KEY' });
+			const store = createDigestSeenStore({
+				userId: 'me',
+				api: { getAll, set, remove: vi.fn() },
+				storage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+				now: () => NOW,
+				syncTimeoutMs: 50,
+			});
+
+			store.markSeen(['b']);
+			const bounded = store.flush({ timeoutMs: 10 });
+			await vi.advanceTimersByTimeAsync(10);
+			await bounded;
+			expect(set).toHaveBeenCalledTimes(1);
+
+			await vi.advanceTimersByTimeAsync(40);
+			await store.flush();
+			expect(getAll).toHaveBeenCalledTimes(1);
+			expect(set.mock.calls).toEqual([
+				[DIGEST_REGISTRY_SCOPE, formatUtcDayKey(NOW), ['b']],
+				[DIGEST_REGISTRY_SCOPE, formatUtcDayKey(NOW), ['b']],
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('paces removal, retries a rate limit once, and reports failed keys', async () => {
+		vi.useFakeTimers();
+		try {
+			const first = 'seen:2026-12-21';
+			const second = formatUtcDayKey(NOW);
+			const getAll = vi.fn().mockResolvedValue({ [first]: ['a'], [second]: ['b'] });
+			const remove = vi.fn()
+				.mockRejectedValueOnce({ code: 'RATE_LIMIT_EXCEEDED' })
+				.mockResolvedValueOnce(undefined)
+				.mockRejectedValueOnce(new Error('offline'));
+			const removeItem = vi.fn();
+			const store = createDigestSeenStore({
+				userId: 'me',
+				api: { getAll, set: vi.fn(), remove },
+				storage: { getItem: () => null, setItem: vi.fn(), removeItem },
+				now: () => NOW,
+			});
+
+			await store.syncFromRemote();
+			const clear = store.clearAll();
+			expect(store.getSnapshot().size).toBe(0);
+			expect(removeItem).toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1199);
+			expect(remove).toHaveBeenCalledExactlyOnceWith(DIGEST_REGISTRY_SCOPE, first);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(remove).toHaveBeenCalledTimes(2);
+			expect(remove).toHaveBeenLastCalledWith(DIGEST_REGISTRY_SCOPE, first);
+			await vi.advanceTimersByTimeAsync(549);
+			expect(remove).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(remove).toHaveBeenLastCalledWith(DIGEST_REGISTRY_SCOPE, second);
+			await expect(clear).resolves.toEqual({ ok: false, failedKeys: [second] });
 		} finally {
 			vi.useRealTimers();
 		}
@@ -279,9 +386,10 @@ describe('digest-seen store', () => {
 			storage,
 			now: () => NOW,
 			debounceMs: 50,
+			removeDelayMs: 0,
 		});
 
-		await store.syncFromRemote();
+		await expect(store.syncFromRemote()).resolves.toEqual(new Set(['remote-1']));
 		expect(store.hasSeen('remote-1')).toBe(true);
 		expect(store.hasSeen('expired-1')).toBe(false);
 		expect(api.remove).toHaveBeenCalledWith(DIGEST_REGISTRY_SCOPE, 'seen:2026-11-01');
@@ -297,7 +405,7 @@ describe('digest-seen store', () => {
 		})).toBe(true);
 		expect(store.hasSeen('other-device-1')).toBe(true);
 
-		await store.clearAll();
+		await expect(store.clearAll()).resolves.toEqual({ ok: true, failedKeys: [] });
 		expect(store.getSnapshot().size).toBe(0);
 		expect(api.remove).toHaveBeenCalledWith(DIGEST_REGISTRY_SCOPE, 'seen:2026-12-22');
 		expect(api.remove).toHaveBeenCalledWith(DIGEST_REGISTRY_SCOPE, 'seen:2026-12-21');

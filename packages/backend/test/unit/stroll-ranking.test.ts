@@ -9,6 +9,7 @@ import {
 	extractValidDigestSeenIds,
 	matchesTargetLang,
 	normalizeProfileLang,
+	paginateStrollResults,
 	rankStrollCandidates,
 } from '@/core/stroll-ranking.js';
 
@@ -92,6 +93,27 @@ describe('stroll-ranking scoring', () => {
 		const ranked = rankStrollCandidates(candidates, { nowMs: NOW, rankingMode: 'balanced' });
 		expect(ranked.map(r => r.userId)).toEqual(['alice', 'carol', 'bob']);
 		expect(ranked[0].id).toBe('a1');
+	});
+});
+
+describe('stroll-ranking pagination', () => {
+	test('does not skip or repeat notes when a first-page note is seen before the second page', () => {
+		const ids = Array.from({ length: 36 }, (_, i) => String(i + 1));
+		const candidates = ids.map((id, i) => makeCandidate(id, `author-${id}`, i));
+		const options = { nowMs: NOW, rankingMode: 'balanced' } as const;
+		const ranked = rankStrollCandidates(candidates, options);
+		const firstPage = paginateStrollResults(ranked, { limit: 15, offset: 0, excludeIds: new Set() });
+		expect(firstPage.map(note => note.id)).toEqual(ids.slice(0, 15));
+		expect(paginateStrollResults(ranked, { limit: 20, offset: 15, excludeIds: new Set() }).map(note => note.id)).toEqual(ids.slice(15, 35));
+
+		const seenIds = new Set(['1']);
+		const reranked = rankStrollCandidates(candidates.filter(note => !seenIds.has(note.id)), options);
+		const secondPage = paginateStrollResults(reranked, {
+			limit: 20,
+			offset: 15,
+			excludeIds: new Set(firstPage.map(note => note.id)),
+		});
+		expect(secondPage.map(note => note.id)).toEqual(ids.slice(15, 35));
 	});
 });
 

@@ -391,6 +391,7 @@ if (props.mock) {
 		note: appearNote,
 		pureNote: note,
 		isDeletedRef: isDeleted,
+		onMyReaction: reaction => emit('reaction', reaction),
 	});
 }
 

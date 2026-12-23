@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { render as mount } from '@testing-library/vue';
+import type { Ref } from 'vue';
 import type * as Misskey from 'misskey-js';
 
 const mocks = vi.hoisted(() => ({
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 	send: vi.fn(),
 	on: vi.fn(),
 	off: vi.fn(),
-	handlers: new Map<string, (...args: any[]) => void>(),
+	handlers: new Map<string, (...args: unknown[]) => void>(),
 }));
 
 vi.mock('@/preferences.js', async () => {
@@ -26,11 +27,11 @@ vi.mock('@/i.js', () => ({ $i: { id: 'logged-in-user' } }));
 vi.mock('@/stream.js', () => ({
 	useStream: () => ({
 		send: mocks.send,
-		on: (event: string, handler: (...args: any[]) => void) => {
+		on: (event: string, handler: (...args: unknown[]) => void) => {
 			mocks.on(event, handler);
 			mocks.handlers.set(event, handler);
 		},
-		off: (event: string, handler: (...args: any[]) => void) => {
+		off: (event: string, handler: (...args: unknown[]) => void) => {
 			mocks.off(event, handler);
 			if (mocks.handlers.get(event) === handler) mocks.handlers.delete(event);
 		},
@@ -74,7 +75,7 @@ function makeHarness(notes: Misskey.entities.Note[], queued: Misskey.entities.No
 		items: new Map(notes.map(note => [note.id, note])),
 		queue: new Map(queued.map(note => [note.id, note])),
 	};
-	let paging!: ReturnType<typeof ref<TestPaging>>;
+	let paging!: Ref<TestPaging>;
 	let grouped!: ReturnType<typeof useGroupedNotes>;
 	const component = defineComponent({
 		setup() {
@@ -219,5 +220,37 @@ describe('useGroupedNotes', () => {
 			['un', { id: second.id }],
 			['un', { id: 'target' }],
 		]);
+	});
+
+	test('subscribes to queued renotes within the limit and removes deleted ones', async () => {
+		const visible = Array.from({ length: 253 }, (_, i) => makeNote(`visible-${i}`, 'author'));
+		const queued = makeRenote('queued', 'alice', 'target');
+		const duplicateTarget = makeRenote('duplicate-target', 'bob', 'target');
+		const overflow = makeRenote('overflow', 'carol', 'other-target');
+		const { paging, wrapper } = makeHarness(visible, [queued, duplicateTarget, overflow]);
+		await nextTick();
+
+		const subscribed = new Set<string>();
+		let processed = 0;
+		const trackSubscriptions = () => {
+			for (const [type, { id }] of mocks.send.mock.calls.slice(processed)) {
+				if (type === 's') subscribed.add(id);
+				if (type === 'un') subscribed.delete(id);
+				expect(subscribed.size).toBeLessThanOrEqual(256);
+			}
+			processed = mocks.send.mock.calls.length;
+		};
+		trackSubscriptions();
+		expect([...subscribed]).toEqual([...visible.map(note => note.id), queued.id, 'target', duplicateTarget.id]);
+
+		mocks.handlers.get('noteUpdated')?.({ type: 'deleted', id: queued.id });
+		await nextTick();
+
+		trackSubscriptions();
+		expect(paging.value.queue.has(queued.id)).toBe(false);
+		expect(subscribed.has(queued.id)).toBe(false);
+		expect(subscribed.has('target')).toBe(true);
+		expect(subscribed.has(overflow.id)).toBe(true);
+		wrapper.unmount();
 	});
 });
