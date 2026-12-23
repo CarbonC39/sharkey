@@ -47,9 +47,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
-import type { DigestRawTimeline, DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
+import type { DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
 import {
 	buildDigestWindow,
+	createDigestRawTimeline,
 	DEFAULT_DIGEST_WINDOW_HOURS,
 	hasCompletedDigestWindow,
 	hasInteractedWithNote,
@@ -99,15 +100,18 @@ const visibleWindows = computed(() => windows.value.filter(w => w.entries.length
 const allEntriesCount = computed(() => windows.value.reduce((sum, w) => sum + w.entries.length, 0));
 
 const seenStore = $i ? getSharedDigestSeenStore($i.id) : null;
-let sessionSeenSnapshot = new Set<string>();
+let initialSessionSeen = new Set<string>();
+const sessionReadIds = new Set<string>();
+let advanceAfterRemoteSync = false;
 let anchorNowMs = Date.now();
 let nextWindowIndex = 0;
-let rawTimeline: DigestRawTimeline = { notes: [], rawExhausted: false };
+let rawTimeline = createDigestRawTimeline();
 let loadGeneration = 0;
 
 let sentinelObserver: IntersectionObserver | null = null;
 
 function onEntryRead(noteIds: string[]) {
+	for (const id of noteIds) sessionReadIds.add(id);
 	seenStore?.markSeen(noteIds);
 }
 
@@ -140,9 +144,47 @@ async function fetchUntilSince(sinceMs: number, gen: number, pageBudget: number)
 		});
 
 		if (gen !== loadGeneration) break;
-		rawTimeline = mergeFetchedRawNotes(rawTimeline, batch);
+		mergeFetchedRawNotes(rawTimeline, batch);
 	}
 	return pagesRemaining;
+}
+
+function rebuildWindow(index: number, sinceMs: number, untilMs: number): DigestWindow {
+	return buildDigestWindow(rawTimeline.notes, {
+		nowMs: anchorNowMs,
+		sinceMs,
+		untilMs,
+		windowIndex: index,
+		myUserId: $i?.id ?? null,
+		seenIds: initialSessionSeen,
+		includeSeen: props.showSeen,
+	});
+}
+
+function advanceIfRemoteSyncEmptiedWindows() {
+	if (!advanceAfterRemoteSync || loading.value || loadingMore.value) return;
+	advanceAfterRemoteSync = false;
+	if (allEntriesCount.value === 0 && !exhausted.value && !loadError.value && !loadMoreError.value) {
+		void loadNextWindow();
+	}
+}
+
+function applyRemoteSeen(gen: number, ids: Set<string>) {
+	if (gen !== loadGeneration) return;
+	let changed = false;
+	for (const id of ids) {
+		if (initialSessionSeen.has(id) || sessionReadIds.has(id)) continue;
+		initialSessionSeen.add(id);
+		changed = true;
+	}
+	if (!changed || props.showSeen) return;
+
+	const hadEntries = allEntriesCount.value > 0;
+	windows.value = windows.value.map(win => rebuildWindow(win.index, win.sinceMs, win.untilMs));
+	if (hadEntries && allEntriesCount.value === 0) {
+		advanceAfterRemoteSync = true;
+		advanceIfRemoteSyncEmptiedWindows();
+	}
 }
 
 async function loadWindowStep(gen: number): Promise<void> {
@@ -158,18 +200,7 @@ async function loadWindowStep(gen: number): Promise<void> {
 		pagesRemaining = await fetchUntilSince(sinceMs, gen, pagesRemaining);
 		if (gen !== loadGeneration) return;
 
-		if (seenStore && windows.value.length === 0) {
-			sessionSeenSnapshot = seenStore.getSnapshot();
-		}
-		const win = buildDigestWindow(rawTimeline.notes, {
-			nowMs: anchorNowMs,
-			sinceMs,
-			untilMs,
-			windowIndex: index,
-			myUserId: $i?.id ?? null,
-			seenIds: sessionSeenSnapshot,
-			includeSeen: props.showSeen,
-		});
+		const win = rebuildWindow(index, sinceMs, untilMs);
 		const completed = hasCompletedDigestWindow(rawTimeline, sinceMs);
 		const updated = updateDigestWindows(windows.value, win, completed);
 		windows.value = updated.windows;
@@ -178,7 +209,7 @@ async function loadWindowStep(gen: number): Promise<void> {
 
 		exhausted.value = sinceMs <= lookbackCutoffMs || (rawTimeline.rawExhausted && !rawTimeline.notes.some(note => {
 			if (!isOriginalDigestNote(note, $i?.id ?? null)) return false;
-			if (!props.showSeen && (hasInteractedWithNote(note) || sessionSeenSnapshot.has(note.id))) return false;
+			if (!props.showSeen && (hasInteractedWithNote(note) || initialSessionSeen.has(note.id))) return false;
 			const createdMs = Date.parse(note.createdAt);
 			return createdMs < sinceMs && createdMs >= lookbackCutoffMs;
 		}));
@@ -198,6 +229,7 @@ async function loadNextWindow(): Promise<void> {
 	} finally {
 		if (gen === loadGeneration) {
 			loadingMore.value = false;
+			advanceIfRemoteSyncEmptiedWindows();
 		}
 	}
 }
@@ -210,13 +242,16 @@ async function reloadTimeline(): Promise<void> {
 	loadMoreError.value = false;
 	exhausted.value = false;
 	windows.value = [];
-	rawTimeline = { notes: [], rawExhausted: false };
+	rawTimeline = createDigestRawTimeline();
 	nextWindowIndex = 0;
 	anchorNowMs = Date.now();
 
-	sessionSeenSnapshot = seenStore ? seenStore.getSnapshot() : new Set();
+	sessionReadIds.clear();
+	advanceAfterRemoteSync = false;
+	initialSessionSeen = seenStore ? seenStore.getSnapshot() : new Set();
 	if (seenStore) {
-		void seenStore.flush().then(() => seenStore.syncFromRemote()).catch(() => {});
+		void seenStore.syncFromRemote().then(ids => applyRemoteSeen(gen, ids)).catch(() => {});
+		void seenStore.flush();
 	}
 
 	try {
@@ -226,6 +261,7 @@ async function reloadTimeline(): Promise<void> {
 	} finally {
 		if (gen === loadGeneration) {
 			loading.value = false;
+			advanceIfRemoteSyncEmptiedWindows();
 		}
 	}
 }

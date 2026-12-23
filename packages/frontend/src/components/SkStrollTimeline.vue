@@ -231,7 +231,7 @@ async function loadFirstPage(silent: boolean): Promise<void> {
 	loadingMore.value = false;
 
 	try {
-		await seenStore?.flush().catch(() => {});
+		await seenStore?.flush({ timeoutMs: 1500 }).catch(() => {});
 		if (gen !== loadGeneration) return;
 
 		const res = await requestPage(query, deprioritizeIds, 0, INITIAL_LIMIT);

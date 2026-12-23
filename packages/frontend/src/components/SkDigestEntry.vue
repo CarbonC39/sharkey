@@ -4,24 +4,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="[$style.entry, { [$style.noGap]: noGap }]" @click.capture="onEntryClick">
-	<DynamicNote
-		:class="$style.note"
-		:note="entry.note"
-		:withHardMute="true"
-		:data-scroll-anchor="entry.id"
-		@reaction="markRead"
-	/>
+<div ref="rootEl" :class="[$style.entry, { [$style.noGap]: noGap }]">
+	<div @click.capture="onNoteClick($event, entry.note.id)">
+		<DynamicNote
+			:class="$style.note"
+			:note="entry.note"
+			:withHardMute="true"
+			:data-scroll-anchor="entry.id"
+			@reaction="markNoteRead(entry.note.id)"
+		/>
+	</div>
 	<template v-if="entry.moreNotes.length > 0">
 		<div v-if="expanded" :class="$style.moreList">
-			<DynamicNote
-				v-for="moreNote in visibleMoreNotes"
-				:key="moreNote.id"
-				:class="$style.moreNote"
-				:note="moreNote"
-				:withHardMute="true"
-				@reaction="markRead"
-			/>
+			<div v-for="moreNote in visibleMoreNotes" :key="moreNote.id" :class="$style.moreNote" @click.capture="onNoteClick($event, moreNote.id)">
+				<DynamicNote
+					:class="$style.note"
+					:note="moreNote"
+					:withHardMute="true"
+					@reaction="markNoteRead(moreNote.id)"
+				/>
+			</div>
 		</div>
 		<button
 			v-if="!expanded"
@@ -85,21 +87,16 @@ const visibleMoreNotes = computed(() => props.entry.moreNotes.slice(0, visibleMo
 const remainingMoreCount = computed(() => Math.max(0, props.entry.moreNotes.length - visibleMoreCount.value));
 const nextBatchCount = computed(() => Math.min(EXPAND_BATCH_SIZE, remainingMoreCount.value));
 
-function markRead() {
-	emit('read', props.entry.allNoteIds);
+function markNoteRead(noteId: string) {
+	emit('read', [noteId]);
 }
 
-function onEntryClick(ev: MouseEvent) {
+function onNoteClick(ev: MouseEvent, noteId: string) {
 	const target = ev.target;
-	if (!(target instanceof HTMLElement)) return;
+	if (!(target instanceof Element)) return;
 	const link = target.closest('a[href]');
-	if (link && link.getAttribute('href')?.startsWith('/notes/')) {
-		markRead();
-		return;
-	}
-	const footerButton = target.closest('footer button');
-	if (footerButton) {
-		markRead();
+	if (link?.getAttribute('href')?.startsWith('/notes/')) {
+		markNoteRead(noteId);
 	}
 }
 
@@ -139,8 +136,6 @@ function collapse() {
 }
 
 .moreNote {
-	background: transparent;
-
 	& + .moreNote {
 		border-top: solid 0.5px var(--MI_THEME-divider);
 	}

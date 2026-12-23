@@ -15,6 +15,7 @@ export function useNoteCapture(props: {
 	note: Ref<Misskey.entities.Note>;
 	pureNote?: Ref<Misskey.entities.Note>;
 	isDeletedRef: Ref<boolean>;
+	onMyReaction?: (reaction: string) => void;
 	onReplyCallback?: (replyNote: Misskey.entities.Note) => void | Promise<void>;
 	onDeleteCallback?: (id: Misskey.entities.Note['id']) => void | Promise<void>;
 }) {
@@ -58,6 +59,7 @@ export function useNoteCapture(props: {
 
 				if ($i && (body.userId === $i.id)) {
 					note.value.myReaction = reaction;
+					props.onMyReaction?.(reaction);
 				}
 				break;
 			}

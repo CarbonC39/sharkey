@@ -30,25 +30,25 @@ export type DigestWindow = {
 };
 
 export type DigestRawTimeline = {
-	notes: readonly Misskey.entities.Note[];
+	notes: Misskey.entities.Note[];
+	notesById: Map<string, Misskey.entities.Note>;
 	cursorUntilId?: string;
 	rawExhausted: boolean;
 };
 
-export function mergeFetchedRawNotes(
-	timeline: DigestRawTimeline,
-	batch: readonly Misskey.entities.Note[],
-): DigestRawTimeline {
+export function createDigestRawTimeline(): DigestRawTimeline {
+	return { notes: [], notesById: new Map(), rawExhausted: false };
+}
+
+export function mergeFetchedRawNotes(timeline: DigestRawTimeline, batch: readonly Misskey.entities.Note[]): void {
 	const lastId = batch.at(-1)?.id;
-	const notesById = new Map(timeline.notes.map(note => [note.id, note]));
 	for (const note of batch) {
-		if (!notesById.has(note.id)) notesById.set(note.id, note);
+		if (timeline.notesById.has(note.id)) continue;
+		timeline.notesById.set(note.id, note);
+		timeline.notes.push(note);
 	}
-	return {
-		notes: Array.from(notesById.values()),
-		cursorUntilId: lastId ?? timeline.cursorUntilId,
-		rawExhausted: lastId === undefined || lastId === timeline.cursorUntilId,
-	};
+	timeline.rawExhausted = lastId === undefined || lastId === timeline.cursorUntilId;
+	timeline.cursorUntilId = lastId ?? timeline.cursorUntilId;
 }
 
 export function hasCompletedDigestWindow(timeline: DigestRawTimeline, sinceMs: number): boolean {
