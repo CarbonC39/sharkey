@@ -8,6 +8,7 @@ import { instance } from '@/instance.js';
 
 export const basicTimelineTypes = [
 	'home',
+	'dispatch',
 	'local',
 	'social',
 	'bubble',
@@ -24,6 +25,8 @@ export function basicTimelineIconClass(timeline: BasicTimelineType): string {
 	switch (timeline) {
 		case 'home':
 			return 'ti ti-home';
+		case 'dispatch':
+			return 'ph-scroll ph-bold ph-lg';
 		case 'local':
 			return 'ti ti-planet';
 		case 'social':
@@ -38,6 +41,7 @@ export function basicTimelineIconClass(timeline: BasicTimelineType): string {
 export function isAvailableBasicTimeline(timeline: BasicTimelineType | undefined | null): boolean {
 	switch (timeline) {
 		case 'home':
+		case 'dispatch':
 			return $i != null;
 		case 'local':
 			return ($i == null && instance.policies.ltlAvailable) || ($i != null && $i.policies.ltlAvailable);

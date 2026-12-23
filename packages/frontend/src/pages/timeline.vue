@@ -22,6 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:withSensitive="withSensitive"
 			:onlyFiles="onlyFiles"
 			:withBots="withBots"
+			:windowHours="dispatchWindowHours"
+			:showSeen="dispatchShowSeen"
 			:sound="true"
 			@queue="queueUpdated"
 		/>
@@ -34,6 +36,8 @@ import { computed, watch, provide, useTemplateRef, ref, onMounted, onActivated }
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
+import { DIGEST_WINDOW_OPTIONS } from '@/utility/digest-timeline.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import MkTimeline from '@/components/MkTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
@@ -115,6 +119,26 @@ watch([withReplies, onlyFiles], ([withRepliesTo, onlyFilesTo]) => {
 const withSensitive = computed<boolean>({
 	get: () => store.r.tl.value.filter.withSensitive,
 	set: (x) => saveTlFilter('withSensitive', x),
+});
+
+const dispatchWindowHours = computed<DigestWindowHours>({
+	get: () => store.r.dispatchOptions.value.windowHours,
+	set: (x) => {
+		store.set('dispatchOptions', {
+			...store.s.dispatchOptions,
+			windowHours: x,
+		});
+	},
+});
+
+const dispatchShowSeen = computed<boolean>({
+	get: () => store.r.dispatchOptions.value.showSeen,
+	set: (x) => {
+		store.set('dispatchOptions', {
+			...store.s.dispatchOptions,
+			showSeen: x,
+		});
+	},
 });
 
 watch(src, () => {
@@ -285,6 +309,48 @@ const headerActions = computed(() => {
 			text: i18n.ts.options,
 			handler: (ev) => {
 				const menuItems: MenuItem[] = [];
+
+				if (src.value === 'dispatch') {
+					menuItems.push({
+						type: 'parent',
+						icon: 'ti ti-clock',
+						text: `${i18n.ts._dispatch.windowHours}: ${i18n.tsx._dispatch.hours({ n: dispatchWindowHours.value })}`,
+						children: DIGEST_WINDOW_OPTIONS.map(hours => ({
+							text: i18n.tsx._dispatch.hours({ n: hours }),
+							active: dispatchWindowHours.value === hours,
+							action: () => {
+								dispatchWindowHours.value = hours;
+							},
+						})),
+					}, {
+						type: 'switch',
+						text: i18n.ts._dispatch.showSeen,
+						ref: dispatchShowSeen,
+					}, {
+						type: 'switch',
+						text: i18n.ts.showBots,
+						ref: withBots,
+					}, {
+						type: 'switch',
+						text: i18n.ts.withSensitive,
+						ref: withSensitive,
+					}, {
+						type: 'switch',
+						text: i18n.ts.fileAttachedOnly,
+						ref: onlyFiles,
+					}, {
+						type: 'divider',
+					}, {
+						icon: 'ti ti-trash',
+						text: i18n.ts._dispatch.clearSeen,
+						action: () => {
+							void tlComponent.value?.clearSeen();
+						},
+					});
+
+					os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+					return;
+				}
 
 				menuItems.push({
 					type: 'switch',

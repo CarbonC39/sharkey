@@ -26,6 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:withReplies="withReplies"
 		:withSensitive="withSensitive"
 		:onlyFiles="onlyFiles"
+		:windowHours="windowHours"
+		:showSeen="showSeen"
 		@note="onNote"
 	/>
 </XColumn>
@@ -42,6 +44,8 @@ import MkTimeline from '@/components/MkTimeline.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { hasWithReplies, isAvailableBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import { DEFAULT_DIGEST_WINDOW_HOURS, DIGEST_WINDOW_OPTIONS } from '@/utility/digest-timeline.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
 import * as sound from '@/utility/sound.js';
 
@@ -57,6 +61,8 @@ const withRenotes = ref(props.column.withRenotes ?? true);
 const withReplies = ref(props.column.withReplies ?? false);
 const withSensitive = ref(props.column.withSensitive ?? true);
 const onlyFiles = ref(props.column.onlyFiles ?? false);
+const windowHours = ref<DigestWindowHours>(props.column.windowHours ?? DEFAULT_DIGEST_WINDOW_HOURS);
+const showSeen = ref(props.column.showSeen ?? false);
 
 watch(withRenotes, v => {
 	updateColumn(props.column.id, {
@@ -82,6 +88,18 @@ watch(onlyFiles, v => {
 	});
 });
 
+watch(windowHours, v => {
+	updateColumn(props.column.id, {
+		windowHours: v,
+	});
+});
+
+watch(showSeen, v => {
+	updateColumn(props.column.id, {
+		showSeen: v,
+	});
+});
+
 watch(soundSetting, v => {
 	updateColumn(props.column.id, { soundSetting: v });
 });
@@ -97,6 +115,8 @@ async function setType() {
 		title: i18n.ts.timeline,
 		items: [{
 			value: 'home' as const, text: i18n.ts._timelines.home,
+		}, {
+			value: 'dispatch' as const, text: i18n.ts._timelines.dispatch,
 		}, {
 			value: 'local' as const, text: i18n.ts._timelines.local,
 		}, {
@@ -130,7 +150,46 @@ const menu = computed<MenuItem[]>(() => {
 		icon: 'ti ti-pencil',
 		text: i18n.ts.timeline,
 		action: setType,
-	}, {
+	});
+
+	if (props.column.tl === 'dispatch') {
+		menuItems.push({
+			type: 'parent',
+			icon: 'ti ti-clock',
+			text: `${i18n.ts._dispatch.windowHours}: ${i18n.tsx._dispatch.hours({ n: windowHours.value })}`,
+			children: DIGEST_WINDOW_OPTIONS.map(hours => ({
+				text: i18n.tsx._dispatch.hours({ n: hours }),
+				active: windowHours.value === hours,
+				action: () => {
+					windowHours.value = hours;
+				},
+			})),
+		}, {
+			type: 'switch',
+			text: i18n.ts._dispatch.showSeen,
+			ref: showSeen,
+		}, {
+			type: 'switch',
+			text: i18n.ts.fileAttachedOnly,
+			ref: onlyFiles,
+		}, {
+			type: 'switch',
+			text: i18n.ts.withSensitive,
+			ref: withSensitive,
+		}, {
+			type: 'divider',
+		}, {
+			icon: 'ti ti-trash',
+			text: i18n.ts._dispatch.clearSeen,
+			action: () => {
+				void timeline.value?.clearSeen();
+			},
+		});
+
+		return menuItems;
+	}
+
+	menuItems.push({
 		icon: 'ti ti-bell',
 		text: i18n.ts._deck.newNoteNotificationSettings,
 		action: () => soundSettingsButton(soundSetting),

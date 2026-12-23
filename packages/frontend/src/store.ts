@@ -15,6 +15,8 @@ import { miLocalStorage } from '@/local-storage.js';
 import { Pizzax } from '@/lib/pizzax.js';
 import { DEFAULT_DEVICE_KIND } from '@/utility/device-kind.js';
 import { defaultFollowingFeedState } from '@/types/following-feed.js';
+import { DEFAULT_DIGEST_WINDOW_HOURS } from '@/utility/digest-timeline.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import { searchEngineMap } from '@/utility/search-engine-map.js';
 
 /**
@@ -29,8 +31,10 @@ export const store = markRaw(new Pizzax('base', {
 		where: 'account',
 		default: {
 			home: false,
+			dispatch: false,
 			local: false,
 			social: false,
+			bubble: false,
 			global: false,
 		},
 	},
@@ -69,7 +73,7 @@ export const store = markRaw(new Pizzax('base', {
 	tl: {
 		where: 'deviceAccount',
 		default: {
-			src: 'home' as 'home' | 'local' | 'social' | 'global' | 'bubble' | `list:${string}`,
+			src: 'home' as 'home' | 'dispatch' | 'local' | 'social' | 'global' | 'bubble' | `list:${string}`,
 			userList: null as Misskey.entities.UserList | null,
 			filter: {
 				withReplies: true,
@@ -78,6 +82,13 @@ export const store = markRaw(new Pizzax('base', {
 				onlyFiles: false,
 				withBots: true,
 			},
+		},
+	},
+	dispatchOptions: {
+		where: 'deviceAccount',
+		default: {
+			windowHours: DEFAULT_DIGEST_WINDOW_HOURS as DigestWindowHours,
+			showSeen: false,
 		},
 	},
 	darkMode: {

@@ -210,6 +210,7 @@ _initialTutorial:
     reactDone: "You can undo a reaction by pressing the '{undo}' button."
   _timeline:
     description1: "Sharkey provides multiple timelines based on usage (some may not be available depending on the server's policies)."
+    dispatch: "View one original note per followed account per time window, skipping read notes."
     bubble: "You can view notes from connected servers picked by your admins."
   _postNote:
     description1: "When posting a note on Sharkey, various options are available. The posting form looks like this."
@@ -220,6 +221,7 @@ _initialTutorial:
     title: "The tutorial is complete! 🎉"
     description: "The functions introduced here are just a small part. For a more detailed understanding of using Sharkey, please refer to {link}."
 _timelineDescription:
+  dispatch: "Shows one original note per followed account within each time window and skips notes you have already read."
   bubble: "In the Bubble timeline, you can see notes from connected servers picked by your admins."
 _serverSettings:
   sidebarLogoUrl: "Logo URL"
@@ -322,7 +324,17 @@ _profile:
   listenbrainz: "ListenBrainz username"
   listeningTo: "Listening to…"
 _timelines:
+  dispatch: "Dispatch"
   bubble: "Bubble"
+_dispatch:
+  moreFromUser: "Show {count} more notes"
+  hideMore: "Hide"
+  windowHours: "Time window"
+  hours: "{n} hours"
+  showSeen: "Show read notes"
+  clearSeen: "Clear read history"
+  allRead: "No unread notes"
+  loadOlder: "Load older"
 _pages:
   blocks:
     dynamicDescription: "This block type has been removed. Please use {play} from now on."

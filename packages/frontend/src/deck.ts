@@ -9,6 +9,7 @@ import type { Ref } from 'vue';
 import { v4 as uuid } from 'uuid';
 import { i18n } from './i18n.js';
 import type { BasicTimelineType } from '@/timelines.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { MenuItem } from '@/types/menu.js';
 import { deepClone } from '@/utility/clone.js';
@@ -63,6 +64,8 @@ export type Column = {
 	withReplies?: boolean;
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
+	windowHours?: DigestWindowHours;
+	showSeen?: boolean;
 	soundSetting?: SoundStore;
 };
 

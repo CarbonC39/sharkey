@@ -4,7 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
+<SkDigestTimeline
+	v-if="src === 'dispatch'"
+	ref="digestComponent"
+	:withBots="withBots"
+	:withSensitive="withSensitive"
+	:onlyFiles="onlyFiles"
+	:windowHours="windowHours"
+	:showSeen="showSeen"
+/>
+<component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" v-else :refresher="() => reloadTimeline()">
 	<MkPagination v-if="paginationQuery" ref="pagingComponent" :pagination="paginationQuery" @queue="emit('queue', $event)">
 		<template #empty><MkResult type="empty" :text="i18n.ts.noNotes"/></template>
 
@@ -32,8 +41,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, watch, onUnmounted, provide, useTemplateRef, TransitionGroup } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { BasicTimelineType } from '@/timelines.js';
+import type { DigestWindowHours } from '@/utility/digest-timeline.js';
 import type { Paging } from '@/components/MkPagination.vue';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
+import SkDigestTimeline from '@/components/SkDigestTimeline.vue';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
@@ -57,12 +68,15 @@ const props = withDefaults(defineProps<{
 	withBots?: boolean;
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
+	windowHours?: DigestWindowHours;
+	showSeen?: boolean;
 }>(), {
 	withRenotes: true,
 	withReplies: false,
 	withSensitive: true,
 	onlyFiles: false,
 	withBots: true,
+	showSeen: false,
 });
 
 const emit = defineEmits<{
@@ -87,6 +101,7 @@ type TimelineQueryType = {
 };
 
 const pagingComponent = useTemplateRef('pagingComponent');
+const digestComponent = useTemplateRef('digestComponent');
 const groupedNotes = useGroupedNotes(pagingComponent);
 
 let tlNotesCount = 0;
@@ -283,6 +298,12 @@ function updatePaginationQuery() {
 }
 
 function refreshEndpointAndChannel() {
+	if (props.src === 'dispatch') {
+		disconnectChannel();
+		paginationQuery = null;
+		return;
+	}
+
 	if (!prefer.s.disableStreamingTimeline) {
 		disconnectChannel();
 		connectChannel();
@@ -306,6 +327,10 @@ onUnmounted(() => {
 });
 
 function reloadTimeline() {
+	if (props.src === 'dispatch') {
+		return digestComponent.value?.reloadTimeline() ?? Promise.resolve();
+	}
+
 	return new Promise<void>((res) => {
 		if (pagingComponent.value == null) return;
 
@@ -317,8 +342,16 @@ function reloadTimeline() {
 	});
 }
 
+function clearSeen() {
+	if (props.src === 'dispatch') {
+		return digestComponent.value?.clearSeen() ?? Promise.resolve();
+	}
+	return Promise.resolve();
+}
+
 defineExpose({
 	reloadTimeline,
+	clearSeen,
 });
 </script>
 

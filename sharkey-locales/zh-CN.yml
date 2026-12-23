@@ -210,6 +210,7 @@ _initialTutorial:
     reactDone: "通过按下「{undo}」按钮，可以取消已经添加的回应。"
   _timeline:
     description1: "Sharkey 提供多种基于使用情况的时间线（根据服务器设定的策略，一些可能不可用）。"
+    dispatch: "按时间段整理关注账户的原创帖子，每人一条并跳过已读。"
     bubble: "可以查看管理员们精选的已连接的服务器中的帖子。"
   _postNote:
     description1: "在 Sharkey 发布帖子时，您可以设置各种选项。发帖窗口看起来是这样的。"
@@ -220,6 +221,7 @@ _initialTutorial:
     title: "恭喜您，已经完成了教程🎉"
     description: "这里介绍的只是其中一小部分的功能。 要了解更多有关如何使用 Sharkey 的详细信息，请访问 {link}。"
 _timelineDescription:
+  dispatch: "按时间段整理关注账户的原创帖子，每人仅显示一条代表帖，并自动跳过已读内容。"
   bubble: "在精选 (Bubble) 时间线中，你可以看到服务器管理员们精选的已连接的服务器中的帖子。"
 _serverSettings:
   sidebarLogoUrl: "图标 URL"
@@ -320,7 +322,17 @@ _profile:
   removeBackground: "移除背景"
   listenbrainz: "ListenBrainz 用户名"
 _timelines:
+  dispatch: "批奏折"
   bubble: "精选"
+_dispatch:
+  moreFromUser: "展开另外 {count} 条帖子"
+  hideMore: "收起"
+  windowHours: "时间范围"
+  hours: "{n} 小时"
+  showSeen: "显示已读帖子"
+  clearSeen: "清除已读记录"
+  allRead: "没有未读帖子"
+  loadOlder: "加载更早内容"
 _pages:
   blocks:
     dynamicDescription: "这个内容块类型已经被移除。以后请使用 {play}。"

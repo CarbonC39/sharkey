@@ -168,6 +168,7 @@ _initialTutorial:
     reactDone: "「{undo}」ボタンを押すとリアクションを取り消すことができます。"
   _timeline:
     description1: "Sharkeyには、使い方に応じて複数のタイムラインが用意されています（サーバーによってはいずれかが無効になっていることがあります）。"
+    dispatch: "フォロー中のアカウントのオリジナル投稿を時間帯ごとに1人1件ずつ見られます。"
     bubble: "管理者が選択した他の接続サーバーの投稿を見ることができます。"
   _postNote:
     description1: "Sharkeyにノートを投稿する際には、様々なオプションの設定が可能です。投稿フォームはこのようになっています。"
@@ -178,6 +179,7 @@ _initialTutorial:
     title: "チュートリアルは終了です🎉"
     description: "ここで紹介した機能はほんの一部にすぎません。Sharkeyの使い方をより詳しく知るには、{link}をご覧ください。"
 _timelineDescription:
+  dispatch: "フォロー中のアカウントのオリジナル投稿を時間帯ごとに1人1件ずつ表示し、既読の投稿を省略します。"
   bubble: "バブルタイムラインでは、管理者が選択した接続サーバーからの投稿を表示できます。"
 _serverSettings:
   sidebarLogoUrl: "ロゴURL"
@@ -254,7 +256,17 @@ _profile:
   updateBackground: "背景を更新する"
   removeBackground: "背景を削除する"
 _timelines:
+  dispatch: "上奏"
   bubble: "バブル"
+_dispatch:
+  moreFromUser: "他 {count} 件のノートを表示"
+  hideMore: "折りたたむ"
+  windowHours: "期間"
+  hours: "{n}時間"
+  showSeen: "既読のノートを表示"
+  clearSeen: "既読履歴をクリア"
+  allRead: "未読のノートはありません"
+  loadOlder: "さらに読み込む"
 _pages:
   blocks:
     dynamicDescription: "このブロックは廃止されています。今後は{play}を利用してください。"

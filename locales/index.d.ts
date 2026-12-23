@@ -6213,6 +6213,10 @@ export interface Locale extends ILocale {
              */
             "description3": ParameterizedString<"link">;
             /**
+             * View one original note per followed account per time window, skipping read notes.
+             */
+            "dispatch": string;
+            /**
              * You can view notes from connected servers picked by your admins.
              */
             "bubble": string;
@@ -6345,6 +6349,10 @@ export interface Locale extends ILocale {
          * グローバルタイムラインでは、接続している他のすべてのサーバーからの投稿を見られます。
          */
         "global": string;
+        /**
+         * Shows one original note per followed account within each time window and skips notes you have already read.
+         */
+        "dispatch": string;
         /**
          * In the Bubble timeline, you can see notes from connected servers picked by your admins.
          */
@@ -9967,6 +9975,10 @@ export interface Locale extends ILocale {
          */
         "global": string;
         /**
+         * Dispatch
+         */
+        "dispatch": string;
+        /**
          * Bubble
          */
         "bubble": string;
@@ -12642,6 +12654,40 @@ export interface Locale extends ILocale {
          * raw.esm.sh could not be accessed, meaning this instance's Content Security Policy is likely out of date. Please contact your instance administrators.
          */
         "cspError": string;
+    };
+    "_dispatch": {
+        /**
+         * Show {count} more notes
+         */
+        "moreFromUser": ParameterizedString<"count">;
+        /**
+         * Hide
+         */
+        "hideMore": string;
+        /**
+         * Time window
+         */
+        "windowHours": string;
+        /**
+         * {n} hours
+         */
+        "hours": ParameterizedString<"n">;
+        /**
+         * Show read notes
+         */
+        "showSeen": string;
+        /**
+         * Clear read history
+         */
+        "clearSeen": string;
+        /**
+         * No unread notes
+         */
+        "allRead": string;
+        /**
+         * Load older
+         */
+        "loadOlder": string;
     };
     "_mfm": {
         /**
