@@ -36,6 +36,12 @@
 - 主题设置可选择主题背景、当前账户的个人资料背景或自定义壁纸；自定义图片可上传、从网盘选择或从 URL 导入。
 - 壁纸在普通界面即时生效，保留主题色半透明衬底以维持文字可读性；未设置图片时使用主题背景。
 
+### 转发合并与自定义时间线（散步 / 批奏折）
+
+- 时间线转发合并仅合并纯转发、不再隐藏原帖，样式直接融入原生 `.renote` boost 栏。
+- 新增「批奏折（Dispatch）」时间线：基于 Home 原创帖按时间段每人展示一条代表帖，支持每次 10 条分批展开与吸底操作栏，复用 `i/registry` 实现跨设备已读同步（仅在打开详情、互动或手动标为已读时触发）。
+- 新增「散步（Stroll）」时间线与只读接口 `notes/stroll-timeline`（零数据库迁移）：结合关注圈/本站活人圈 2-hop 邻近度、标签重合、个人资料语言（简繁中文合并）与均衡/热门排序展示近期公开原创帖，过滤选项由用户在时间线菜单中自由调整，新注册 0 关注用户默认进入「散步」。
+
 ### 隔离测试环境
 
 使用锁定依赖和隔离 PostgreSQL/Redis 的测试 helper；详见 [`NIX_TESTING.md`](./NIX_TESTING.md)。
@@ -49,6 +55,7 @@
 - 输入与搜索：`packages/frontend/src/components/MkPostForm.vue`、`packages/frontend/src/components/MkTextarea.vue`、`packages/frontend/src/components/MkEmojiPicker.vue`、`packages/frontend/src/utility/search-unicode-emoji.ts`、`packages/backend/src/core/SearchService.ts`、`packages/frontend/src/pages/search.note.vue`。
 - Remote reaction/联邦：`packages/backend/src/core/ReactionService.ts`、`packages/backend/src/core/activitypub/ApInboxService.ts`、`packages/backend/src/core/activitypub/ApRendererService.ts`、`packages/frontend/src/components/MkReactionsViewer.reaction.vue`。
 - MFM/背景：`packages/frontend/src/utility/mfm-function-picker.ts`、`packages/frontend/src/components/MkMfmPicker.vue`、`packages/frontend/src/pref-migrate.ts`、`packages/frontend/src/pages/settings/deck.vue`、`packages/frontend/src/pages/settings/theme.vue`、`packages/frontend/src/ui/deck.vue`、`packages/frontend/src/ui/universal.vue`、`packages/frontend/src/preferences/def.ts`。
+- 转发合并/散步/批奏折：`packages/frontend/src/utility/group-renotes.ts`、`packages/frontend/src/components/SkRenoteUsers.vue`、`packages/frontend/src/utility/digest-timeline.ts`、`packages/frontend/src/utility/digest-seen.ts`、`packages/frontend/src/components/SkDigestTimeline.vue`、`packages/frontend/src/components/SkDigestEntry.vue`、`packages/backend/src/core/stroll-ranking.ts`、`packages/backend/src/server/api/endpoints/notes/stroll-timeline.ts`。
 
 ## 上游合并清单
 
