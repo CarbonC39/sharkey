@@ -342,6 +342,13 @@ function reloadTimeline() {
 	});
 }
 
+function markAllAsRead() {
+	if (props.src === 'dispatch') {
+		return digestComponent.value?.markAllAsRead() ?? Promise.resolve();
+	}
+	return Promise.resolve();
+}
+
 function clearSeen() {
 	if (props.src === 'dispatch') {
 		return digestComponent.value?.clearSeen() ?? Promise.resolve();
@@ -351,6 +358,7 @@ function clearSeen() {
 
 defineExpose({
 	reloadTimeline,
+	markAllAsRead,
 	clearSeen,
 });
 </script>

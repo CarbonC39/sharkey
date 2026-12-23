@@ -307,3 +307,16 @@ export function createDigestSeenStore(options: {
 		dispose,
 	};
 }
+
+export type DigestSeenStore = ReturnType<typeof createDigestSeenStore>;
+
+const sharedStores = new Map<string, DigestSeenStore>();
+
+export function getSharedDigestSeenStore(userId: string): DigestSeenStore {
+	let store = sharedStores.get(userId);
+	if (!store) {
+		store = createDigestSeenStore({ userId });
+		sharedStores.set(userId, store);
+	}
+	return store;
+}

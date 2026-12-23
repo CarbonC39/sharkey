@@ -341,6 +341,12 @@ const headerActions = computed(() => {
 					}, {
 						type: 'divider',
 					}, {
+						icon: 'ti ti-check',
+						text: i18n.ts.markAllAsRead,
+						action: () => {
+							void tlComponent.value?.markAllAsRead();
+						},
+					}, {
 						icon: 'ti ti-trash',
 						text: i18n.ts._dispatch.clearSeen,
 						action: () => {
@@ -386,6 +392,15 @@ const headerActions = computed(() => {
 			},
 		},
 	];
+	if (src.value === 'dispatch') {
+		tmp.unshift({
+			icon: 'ti ti-check',
+			text: i18n.ts.markAllAsRead,
+			handler: () => {
+				void tlComponent.value?.markAllAsRead();
+			},
+		});
+	}
 	if (deviceKind === 'desktop') {
 		tmp.unshift({
 			icon: 'ti ti-refresh',

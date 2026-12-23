@@ -20,13 +20,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.windowLabel">{{ formatWindowLabel(win) }}</span>
 				</div>
 				<div :class="{ '_gaps': !noGap }">
-					<div
+					<SkDigestEntry
 						v-for="entry in win.entries"
 						:key="`${win.index}:${entry.id}`"
-						:ref="el => setEntryElement(entry, el as HTMLElement | null)"
-					>
-						<SkDigestEntry :entry="entry" :noGap="noGap"/>
-					</div>
+						:entry="entry"
+						:noGap="noGap"
+						@read="onEntryRead"
+					/>
 				</div>
 			</template>
 
@@ -44,9 +44,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
-import type { DigestEntry, DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
-import { buildDigestWindow, DEFAULT_DIGEST_WINDOW_HOURS, isOriginalDigestNote } from '@/utility/digest-timeline.js';
-import { createDigestSeenStore } from '@/utility/digest-seen.js';
+import type { DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
+import { buildDigestWindow, DEFAULT_DIGEST_WINDOW_HOURS, hasInteractedWithNote, isOriginalDigestNote } from '@/utility/digest-timeline.js';
+import { getSharedDigestSeenStore } from '@/utility/digest-seen.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
 import SkDigestEntry from '@/components/SkDigestEntry.vue';
@@ -60,7 +60,6 @@ const MAX_PAGES_PER_WINDOW = 5;
 const PAGE_LIMIT = 100;
 const MAX_LOOKBACK_DAYS = 14;
 const AUTO_ADVANCE_EMPTY_WINDOWS = 2;
-const DWELL_MARK_MS = 1500;
 
 const props = withDefaults(defineProps<{
 	withBots?: boolean;
@@ -86,7 +85,7 @@ const sentinelEl = useTemplateRef<HTMLElement>('sentinelEl');
 const visibleWindows = computed(() => windows.value.filter(w => w.entries.length > 0));
 const allEntriesCount = computed(() => windows.value.reduce((sum, w) => sum + w.entries.length, 0));
 
-const seenStore = $i ? createDigestSeenStore({ userId: $i.id }) : null;
+const seenStore = $i ? getSharedDigestSeenStore($i.id) : null;
 let sessionSeenSnapshot = new Set<string>();
 let anchorNowMs = Date.now();
 let nextWindowIndex = 0;
@@ -95,84 +94,20 @@ let rawBuffer: Misskey.entities.Note[] = [];
 let rawExhausted = false;
 let loadGeneration = 0;
 
-// Seen observation state
-const entryByElement = new WeakMap<HTMLElement, DigestEntry>();
-const elementByEntryKey = new Map<string, HTMLElement>();
-const enteredKeys = new Set<string>();
-const markedKeys = new Set<string>();
-const dwellTimers = new Map<string, number>();
-
-let entryObserver: IntersectionObserver | null = null;
 let sentinelObserver: IntersectionObserver | null = null;
 
-function entryKey(entry: DigestEntry): string {
-	return `${entry.windowIndex}:${entry.id}`;
-}
-
-function markEntrySeen(entry: DigestEntry) {
-	if (!seenStore) return;
-	const key = entryKey(entry);
-	if (markedKeys.has(key)) return;
-	markedKeys.add(key);
-	const timer = dwellTimers.get(key);
-	if (timer != null) {
-		window.clearTimeout(timer);
-		dwellTimers.delete(key);
-	}
-	seenStore.markSeen(entry.allNoteIds);
+function onEntryRead(noteIds: string[]) {
+	seenStore?.markSeen(noteIds);
 }
 
 function setupObservers() {
 	if (typeof IntersectionObserver === 'undefined') return;
-
-	entryObserver = new IntersectionObserver((records) => {
-		for (const record of records) {
-			const el = record.target as HTMLElement;
-			const entry = entryByElement.get(el);
-			if (!entry) continue;
-			const key = entryKey(entry);
-			if (markedKeys.has(key)) continue;
-
-			if (record.isIntersecting && record.intersectionRatio >= 0.25) {
-				enteredKeys.add(key);
-				if (!dwellTimers.has(key)) {
-					dwellTimers.set(key, window.setTimeout(() => {
-						dwellTimers.delete(key);
-						markEntrySeen(entry);
-					}, DWELL_MARK_MS));
-				}
-			} else {
-				const timer = dwellTimers.get(key);
-				if (timer != null) {
-					window.clearTimeout(timer);
-					dwellTimers.delete(key);
-				}
-				if (enteredKeys.has(key) && record.boundingClientRect.bottom <= 0) {
-					markEntrySeen(entry);
-				}
-			}
-		}
-	}, { threshold: [0, 0.25] });
 
 	sentinelObserver = new IntersectionObserver((records) => {
 		if (records.some(r => r.isIntersecting) && !loading.value && !loadingMore.value && !exhausted.value) {
 			void loadNextWindow();
 		}
 	}, { rootMargin: '320px 0px' });
-}
-
-function setEntryElement(entry: DigestEntry, el: HTMLElement | null) {
-	const key = entryKey(entry);
-	const prev = elementByEntryKey.get(key);
-	if (prev && prev !== el) {
-		entryObserver?.unobserve(prev);
-		elementByEntryKey.delete(key);
-	}
-	if (el) {
-		entryByElement.set(el, entry);
-		elementByEntryKey.set(key, el);
-		entryObserver?.observe(el);
-	}
 }
 
 watch(sentinelEl, (el, prev) => {
@@ -244,7 +179,7 @@ async function loadWindowAt(gen: number): Promise<DigestWindow | null> {
 	const reachedLimit = sinceMs <= anchorNowMs - maxLookbackMs;
 	const hasOlderBuffered = rawBuffer.some(note => {
 		if (!isOriginalDigestNote(note, $i?.id ?? null)) return false;
-		if (!props.showSeen && sessionSeenSnapshot.has(note.id)) return false;
+		if (!props.showSeen && (hasInteractedWithNote(note) || sessionSeenSnapshot.has(note.id))) return false;
 		const createdMs = Date.parse(note.createdAt);
 		return Number.isFinite(createdMs) && createdMs < sinceMs && createdMs >= anchorNowMs - maxLookbackMs;
 	});
@@ -275,13 +210,6 @@ async function loadNextWindow(): Promise<void> {
 	}
 }
 
-function resetObserversState() {
-	for (const timer of dwellTimers.values()) window.clearTimeout(timer);
-	dwellTimers.clear();
-	enteredKeys.clear();
-	markedKeys.clear();
-}
-
 async function reloadTimeline(): Promise<void> {
 	const gen = ++loadGeneration;
 	loading.value = true;
@@ -293,7 +221,6 @@ async function reloadTimeline(): Promise<void> {
 	cursorUntilId = undefined;
 	nextWindowIndex = 0;
 	anchorNowMs = Date.now();
-	resetObserversState();
 
 	try {
 		if (seenStore) {
@@ -317,6 +244,17 @@ async function reloadTimeline(): Promise<void> {
 			loading.value = false;
 		}
 	}
+}
+
+async function markAllAsRead(): Promise<void> {
+	if (seenStore) {
+		const ids = windows.value.flatMap(w => w.entries.flatMap(e => e.allNoteIds));
+		if (ids.length > 0) {
+			seenStore.markSeen(ids);
+			await seenStore.flush();
+		}
+	}
+	await reloadTimeline();
 }
 
 async function clearSeen(): Promise<void> {
@@ -366,18 +304,16 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	resetObserversState();
-	entryObserver?.disconnect();
 	sentinelObserver?.disconnect();
 	mainChannel?.off('registryUpdated', onRegistryUpdated);
 	mainChannel?.dispose();
 	window.document.removeEventListener('visibilitychange', onVisibilityChange);
 	void seenStore?.flush();
-	seenStore?.dispose();
 });
 
 defineExpose({
 	reloadTimeline,
+	markAllAsRead,
 	clearSeen,
 });
 </script>

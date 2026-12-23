@@ -65,6 +65,7 @@ import SkErrorList from '@/components/SkErrorList.vue';
 import { prefer } from '@/preferences.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
+import { getSharedDigestSeenStore } from '@/utility/digest-seen.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 import { $i } from '@/i.js';
 
@@ -136,6 +137,9 @@ function fetchNote() {
 	}).then(res => {
 		note.value = res;
 		const appearNote = getAppearNote(res);
+		if ($i) {
+			getSharedDigestSeenStore($i.id).markSeen(appearNote.id === res.id ? [res.id] : [res.id, appearNote.id]);
+		}
 		// 古いノートは被クリップ数をカウントしていないので、2023-10-01以前のものは強制的にnotes/clipsを叩く
 		if ((appearNote.clippedCount ?? 0) > 0 || new Date(appearNote.createdAt).getTime() < new Date('2023-10-01').getTime()) {
 			misskeyApi('notes/clips', {

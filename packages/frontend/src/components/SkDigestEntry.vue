@@ -4,12 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="[$style.entry, { [$style.noGap]: noGap }]">
+<div ref="rootEl" :class="[$style.entry, { [$style.noGap]: noGap }]" @click.capture="onEntryClick">
 	<DynamicNote
 		:class="$style.note"
 		:note="entry.note"
 		:withHardMute="true"
 		:data-scroll-anchor="entry.id"
+		@reaction="markRead"
 	/>
 	<template v-if="entry.moreNotes.length > 0">
 		<div v-if="expanded" :class="$style.moreList">
@@ -19,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="$style.moreNote"
 				:note="moreNote"
 				:withHardMute="true"
+				@reaction="markRead"
 			/>
 		</div>
 		<button
@@ -71,6 +73,10 @@ const props = defineProps<{
 	noGap?: boolean;
 }>();
 
+const emit = defineEmits<{
+	(ev: 'read', noteIds: string[]): void;
+}>();
+
 const rootEl = useTemplateRef<HTMLElement>('rootEl');
 const visibleMoreCount = ref(0);
 
@@ -78,6 +84,24 @@ const expanded = computed(() => visibleMoreCount.value > 0);
 const visibleMoreNotes = computed(() => props.entry.moreNotes.slice(0, visibleMoreCount.value));
 const remainingMoreCount = computed(() => Math.max(0, props.entry.moreNotes.length - visibleMoreCount.value));
 const nextBatchCount = computed(() => Math.min(EXPAND_BATCH_SIZE, remainingMoreCount.value));
+
+function markRead() {
+	emit('read', props.entry.allNoteIds);
+}
+
+function onEntryClick(ev: MouseEvent) {
+	const target = ev.target;
+	if (!(target instanceof HTMLElement)) return;
+	const link = target.closest('a[href]');
+	if (link && link.getAttribute('href')?.startsWith('/notes/')) {
+		markRead();
+		return;
+	}
+	const footerButton = target.closest('footer button');
+	if (footerButton) {
+		markRead();
+	}
+}
 
 function showMore() {
 	visibleMoreCount.value = Math.min(props.entry.moreNotes.length, visibleMoreCount.value + EXPAND_BATCH_SIZE);

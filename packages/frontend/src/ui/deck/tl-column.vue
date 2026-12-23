@@ -179,6 +179,12 @@ const menu = computed<MenuItem[]>(() => {
 		}, {
 			type: 'divider',
 		}, {
+			icon: 'ti ti-check',
+			text: i18n.ts.markAllAsRead,
+			action: () => {
+				void timeline.value?.markAllAsRead();
+			},
+		}, {
 			icon: 'ti ti-trash',
 			text: i18n.ts._dispatch.clearSeen,
 			action: () => {

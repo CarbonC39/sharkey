@@ -142,13 +142,15 @@ describe('digest-timeline', () => {
 		expect(aliceEntry?.moreNotes).toEqual([]);
 	});
 
-	test('excludes seen notes unless includeSeen is enabled', () => {
+	test('excludes seen notes and interacted notes unless includeSeen is enabled', () => {
 		const alice1 = makeNote('a1', 'alice', 2);
 		const alice2 = makeNote('a2', 'alice', 6);
 		const bob1 = makeNote('b1', 'bob', 3);
+		const carolReacted = makeNote('c1', 'carol', 2, { myReaction: '🌟' });
+		const daveFavorited = makeNote('d1', 'dave', 2, { isFavorited: true });
 
 		const seenIds = new Set(['a1', 'a2']);
-		const filtered = buildDigestWindow([alice1, alice2, bob1], {
+		const filtered = buildDigestWindow([alice1, alice2, bob1, carolReacted, daveFavorited], {
 			nowMs: NOW,
 			sinceMs: NOW - 24 * HOUR,
 			untilMs: NOW,
@@ -157,7 +159,7 @@ describe('digest-timeline', () => {
 		});
 		expect(filtered.entries.map(e => e.userId)).toEqual(['bob']);
 
-		const shown = buildDigestWindow([alice1, alice2, bob1], {
+		const shown = buildDigestWindow([alice1, alice2, bob1, carolReacted, daveFavorited], {
 			nowMs: NOW,
 			sinceMs: NOW - 24 * HOUR,
 			untilMs: NOW,
@@ -165,7 +167,7 @@ describe('digest-timeline', () => {
 			seenIds,
 			includeSeen: true,
 		});
-		expect(shown.entries.map(e => e.userId)).toEqual(['alice', 'bob']);
+		expect(shown.entries.map(e => e.userId)).toEqual(['dave', 'carol', 'alice', 'bob']);
 	});
 });
 

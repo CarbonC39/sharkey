@@ -50,6 +50,10 @@ export function isOriginalDigestNote(note: Misskey.entities.Note, myUserId?: str
 	return true;
 }
 
+export function hasInteractedWithNote(note: Misskey.entities.Note): boolean {
+	return note.myReaction != null || note.isFavorited === true || note.isRenoted === true;
+}
+
 export function getNoteEngagement(note: Misskey.entities.Note): number {
 	const reactions = Object.values(note.reactions ?? {}).reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0);
 	return reactions + (note.renoteCount ?? 0) * 1.5 + (note.repliesCount ?? 0) * 1.2;
@@ -65,6 +69,7 @@ type CollapsedCandidate = {
 	createdMs: number;
 	engagement: number;
 	memberIds: string[];
+	interacted: boolean;
 };
 
 function collapseSelfReplyThreads(notes: Misskey.entities.Note[]): CollapsedCandidate[] {
@@ -98,6 +103,7 @@ function collapseSelfReplyThreads(notes: Misskey.entities.Note[]): CollapsedCand
 		const rootId = findRootId(note);
 		const rootNote = byId.get(rootId) ?? note;
 		const engagement = getNoteEngagement(note);
+		const interacted = hasInteractedWithNote(note);
 		const existing = threads.get(rootId);
 		if (existing == null) {
 			threads.set(rootId, {
@@ -105,9 +111,11 @@ function collapseSelfReplyThreads(notes: Misskey.entities.Note[]): CollapsedCand
 				createdMs: noteCreatedMs(rootNote),
 				engagement: Math.max(getNoteEngagement(rootNote), engagement),
 				memberIds: [note.id],
+				interacted: hasInteractedWithNote(rootNote) || interacted,
 			});
 		} else {
 			existing.engagement = Math.max(existing.engagement, engagement);
+			existing.interacted ||= interacted;
 			if (!existing.memberIds.includes(note.id)) {
 				existing.memberIds.push(note.id);
 			}
@@ -215,8 +223,9 @@ export function buildDigestWindow(
 	const collapsed = collapseSelfReplyThreads(inWindow);
 	const byUser = new Map<string, CollapsedCandidate[]>();
 	for (const candidate of collapsed) {
-		if (!includeSeen && seenIds != null && candidate.memberIds.every(id => seenIds.has(id))) {
-			continue;
+		if (!includeSeen) {
+			if (candidate.interacted) continue;
+			if (seenIds != null && candidate.memberIds.some(id => seenIds.has(id))) continue;
 		}
 		const list = byUser.get(candidate.note.userId);
 		if (list) {
