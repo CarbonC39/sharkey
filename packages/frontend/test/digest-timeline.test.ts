@@ -5,7 +5,13 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import * as Misskey from 'misskey-js';
-import { buildDigestWindow, isOriginalDigestNote } from '@/utility/digest-timeline.js';
+import {
+	buildDigestWindow,
+	hasCompletedDigestWindow,
+	isOriginalDigestNote,
+	mergeFetchedRawNotes,
+	updateDigestWindows,
+} from '@/utility/digest-timeline.js';
 import {
 	createDigestSeenStore,
 	DIGEST_REGISTRY_SCOPE,
@@ -44,6 +50,53 @@ function makeNote(
 }
 
 describe('digest-timeline', () => {
+	test('continues after a partial page and stops on an empty page or unchanged cursor', () => {
+		const note = makeNote('first', 'alice', 1);
+		const batch = [note];
+		expect(batch.length).toBeLessThan(50);
+
+		const partial = mergeFetchedRawNotes({ notes: [], rawExhausted: false }, batch);
+		expect(partial.rawExhausted).toBe(false);
+		expect(partial.cursorUntilId).toBe(note.id);
+		expect(mergeFetchedRawNotes(partial, []).rawExhausted).toBe(true);
+		expect(mergeFetchedRawNotes(partial, batch)).toEqual({ ...partial, rawExhausted: true });
+	});
+
+	test('resumes and replaces an unfinished window before advancing', () => {
+		const sinceMs = NOW - 24 * HOUR;
+		const first = makeNote('first', 'alice', 1);
+		const second = makeNote('second', 'bob', 12);
+		const boundary = makeNote('boundary', 'carol', 24);
+		const remaining = makeNote('remaining', 'dave', 24);
+		const older = makeNote('older', 'eve', 25);
+
+		let timeline = mergeFetchedRawNotes({ notes: [], rawExhausted: false }, [first]);
+		timeline = mergeFetchedRawNotes(timeline, [second]);
+		timeline = mergeFetchedRawNotes(timeline, [boundary]);
+		expect(hasCompletedDigestWindow(timeline, sinceMs)).toBe(false);
+		const partial = updateDigestWindows([], buildDigestWindow(timeline.notes, {
+			nowMs: NOW,
+			sinceMs,
+			untilMs: NOW,
+			windowIndex: 0,
+		}), hasCompletedDigestWindow(timeline, sinceMs));
+		expect(partial.nextWindowIndex).toBe(0);
+		expect(partial.windows[0].entries.map(entry => entry.id)).toEqual(['first', 'second', 'boundary']);
+
+		timeline = mergeFetchedRawNotes(timeline, [boundary, remaining, older]);
+		expect(timeline.notes).toEqual([first, second, boundary, remaining, older]);
+		expect(hasCompletedDigestWindow(timeline, sinceMs)).toBe(true);
+		const completed = updateDigestWindows(partial.windows, buildDigestWindow(timeline.notes, {
+			nowMs: NOW,
+			sinceMs,
+			untilMs: NOW,
+			windowIndex: partial.nextWindowIndex,
+		}), hasCompletedDigestWindow(timeline, sinceMs));
+		expect(completed.nextWindowIndex).toBe(1);
+		expect(completed.windows).toHaveLength(1);
+		expect(new Set(completed.windows[0].entries.map(entry => entry.id))).toEqual(new Set(['first', 'second', 'boundary', 'remaining']));
+	});
+
 	test('filters out pure renotes, replies to others, and own posts while keeping quotes and self-replies', () => {
 		const original = makeNote('n1', 'alice', 1);
 		const quote = makeNote('n2', 'alice', 2, {
@@ -137,7 +190,7 @@ describe('digest-timeline', () => {
 			windowIndex: 0,
 		});
 
-		const aliceEntry = result.entries.find(e => e.userId === 'alice');
+		const aliceEntry = result.entries.find(entry => entry.userId === 'alice');
 		expect(aliceEntry?.note.id).toBe('alice-orig');
 		expect(aliceEntry?.moreNotes).toEqual([]);
 	});
@@ -157,7 +210,7 @@ describe('digest-timeline', () => {
 			windowIndex: 0,
 			seenIds,
 		});
-		expect(filtered.entries.map(e => e.userId)).toEqual(['bob']);
+		expect(filtered.entries.map(entry => entry.userId)).toEqual(['bob']);
 
 		const shown = buildDigestWindow([alice1, alice2, bob1, carolReacted, daveFavorited], {
 			nowMs: NOW,
@@ -167,11 +220,32 @@ describe('digest-timeline', () => {
 			seenIds,
 			includeSeen: true,
 		});
-		expect(shown.entries.map(e => e.userId)).toEqual(['dave', 'carol', 'alice', 'bob']);
+		expect(shown.entries.map(entry => entry.userId)).toEqual(['dave', 'carol', 'alice', 'bob']);
 	});
 });
 
 describe('digest-seen store', () => {
+	test('times out a registry read that never resolves', async () => {
+		vi.useFakeTimers();
+		try {
+			const getAll = vi.fn(() => new Promise<Record<string, unknown>>(() => {}));
+			const store = createDigestSeenStore({
+				userId: 'me',
+				api: { getAll, set: vi.fn(), remove: vi.fn() },
+				storage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+				syncTimeoutMs: 50,
+			});
+
+			const sync = store.syncFromRemote();
+			await vi.advanceTimersByTimeAsync(50);
+			await expect(sync).resolves.toBeUndefined();
+			expect(getAll).toHaveBeenCalledWith(DIGEST_REGISTRY_SCOPE);
+			expect(store.getSnapshot().size).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('formats and expires UTC day keys cleanly', () => {
 		expect(formatUtcDayKey(NOW)).toBe('seen:2026-12-22');
 		expect(isExpiredDayKey('seen:2026-12-20', NOW, 14)).toBe(false);

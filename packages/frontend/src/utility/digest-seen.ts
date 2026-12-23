@@ -10,6 +10,7 @@ export const DIGEST_REGISTRY_SCOPE = ['client', 'digest'];
 export const SEEN_KEY_PREFIX = 'seen:';
 export const SEEN_RETENTION_DAYS = 14;
 export const MAX_IDS_PER_DAY = 2000;
+const REMOTE_SYNC_TIMEOUT_MS = 5000;
 
 export type DigestSeenApi = {
 	getAll: (scope: string[]) => Promise<Record<string, unknown>>;
@@ -69,6 +70,7 @@ export function createDigestSeenStore(options: {
 	storage?: DigestSeenStorage;
 	now?: () => number;
 	debounceMs?: number;
+	syncTimeoutMs?: number;
 }) {
 	const api = options.api ?? defaultApi;
 	const storage = options.storage ?? defaultStorage;
@@ -206,13 +208,21 @@ export function createDigestSeenStore(options: {
 	}
 
 	async function syncFromRemote(): Promise<void> {
-		let remote: Record<string, unknown>;
+		let remote: Record<string, unknown> | undefined;
+		let timer: number | undefined;
 		try {
-			remote = await api.getAll(DIGEST_REGISTRY_SCOPE);
-		} catch (err: any) {
-			if (err?.code === 'NO_SUCH_KEY') return;
+			const timeout = new Promise<undefined>(resolve => {
+				timer = window.setTimeout(resolve, options.syncTimeoutMs ?? REMOTE_SYNC_TIMEOUT_MS);
+			});
+			const request = api.getAll(DIGEST_REGISTRY_SCOPE);
+			void request.catch(() => {});
+			remote = await Promise.race([request, timeout]);
+		} catch {
 			return;
+		} finally {
+			if (timer !== undefined) window.clearTimeout(timer);
 		}
+		if (remote === undefined) return;
 
 		const currentMs = now();
 		const expiredKeys: string[] = [];

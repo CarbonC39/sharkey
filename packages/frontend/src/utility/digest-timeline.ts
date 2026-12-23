@@ -29,6 +29,47 @@ export type DigestWindow = {
 	entries: DigestEntry[];
 };
 
+export type DigestRawTimeline = {
+	notes: readonly Misskey.entities.Note[];
+	cursorUntilId?: string;
+	rawExhausted: boolean;
+};
+
+export function mergeFetchedRawNotes(
+	timeline: DigestRawTimeline,
+	batch: readonly Misskey.entities.Note[],
+): DigestRawTimeline {
+	const lastId = batch.at(-1)?.id;
+	const notesById = new Map(timeline.notes.map(note => [note.id, note]));
+	for (const note of batch) {
+		if (!notesById.has(note.id)) notesById.set(note.id, note);
+	}
+	return {
+		notes: Array.from(notesById.values()),
+		cursorUntilId: lastId ?? timeline.cursorUntilId,
+		rawExhausted: lastId === undefined || lastId === timeline.cursorUntilId,
+	};
+}
+
+export function hasCompletedDigestWindow(timeline: DigestRawTimeline, sinceMs: number): boolean {
+	const oldest = timeline.notes.at(-1);
+	return timeline.rawExhausted || (oldest !== undefined && Date.parse(oldest.createdAt) < sinceMs);
+}
+
+export function updateDigestWindows(windows: readonly DigestWindow[], win: DigestWindow, completed: boolean) {
+	const updated = [...windows];
+	const position = updated.findIndex(existing => existing.index === win.index);
+	if (position === -1) {
+		updated.push(win);
+	} else {
+		updated[position] = win;
+	}
+	return {
+		windows: updated,
+		nextWindowIndex: completed ? win.index + 1 : win.index,
+	};
+}
+
 export type BuildDigestWindowOptions = {
 	nowMs: number;
 	sinceMs: number;
@@ -54,7 +95,7 @@ export function hasInteractedWithNote(note: Misskey.entities.Note): boolean {
 	return note.myReaction != null || note.isFavorited === true || note.isRenoted === true;
 }
 
-export function getNoteEngagement(note: Misskey.entities.Note): number {
+export function getNoteEngagement(note: Partial<Pick<Misskey.entities.Note, 'reactions' | 'renoteCount' | 'repliesCount'>>): number {
 	const reactions = Object.values(note.reactions ?? {}).reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0);
 	return reactions + (note.renoteCount ?? 0) * 1.5 + (note.repliesCount ?? 0) * 1.2;
 }

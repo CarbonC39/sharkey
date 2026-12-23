@@ -7,9 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
 	<div :class="[$style.root, { [$style.noGap]: noGap }]">
 		<MkLoading v-if="loading && allEntriesCount === 0"/>
+		<MkError v-else-if="loadError && allEntriesCount === 0" @retry="reloadTimeline()"/>
 		<template v-else-if="allEntriesCount === 0">
-			<MkResult type="empty" :text="i18n.ts._dispatch.allRead">
-				<MkButton v-if="!exhausted" :class="$style.more" :wait="loadingMore" primary rounded @click="loadNextWindow()">
+			<MkLoading v-if="loadingMore"/>
+			<MkError v-else-if="loadMoreError" @retry="loadNextWindow()"/>
+			<MkResult v-else type="empty" :text="i18n.ts._dispatch.allRead">
+				<MkButton v-if="!exhausted" :class="$style.more" primary rounded @click="loadNextWindow()">
 					{{ i18n.ts.loadMore }}
 				</MkButton>
 			</MkResult>
@@ -30,9 +33,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 
-			<div v-if="!exhausted || loadingMore" ref="sentinelEl" :class="$style.footer">
+			<div v-if="!exhausted || loadingMore || loadMoreError" ref="sentinelEl" :class="$style.footer">
 				<MkLoading v-if="loadingMore"/>
-				<MkButton v-else :class="$style.more" :wait="loadingMore" primary rounded @click="loadNextWindow()">
+				<MkError v-else-if="loadMoreError" @retry="loadNextWindow()"/>
+				<MkButton v-else :class="$style.more" primary rounded @click="loadNextWindow()">
 					{{ i18n.ts.loadMore }}
 				</MkButton>
 			</div>
@@ -43,9 +47,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
-import * as Misskey from 'misskey-js';
-import type { DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
-import { buildDigestWindow, DEFAULT_DIGEST_WINDOW_HOURS, hasInteractedWithNote, isOriginalDigestNote } from '@/utility/digest-timeline.js';
+import type { DigestRawTimeline, DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
+import {
+	buildDigestWindow,
+	DEFAULT_DIGEST_WINDOW_HOURS,
+	hasCompletedDigestWindow,
+	hasInteractedWithNote,
+	isOriginalDigestNote,
+	mergeFetchedRawNotes,
+	updateDigestWindows,
+} from '@/utility/digest-timeline.js';
 import { getSharedDigestSeenStore } from '@/utility/digest-seen.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -56,9 +67,9 @@ import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
-const MAX_PAGES_PER_WINDOW = 5;
-const PAGE_LIMIT = 100;
-const MAX_LOOKBACK_DAYS = 14;
+const MAX_PAGES_PER_STEP = 3;
+const PAGE_LIMIT = 50;
+const MAX_LOOKBACK_MS = 14 * 86_400_000;
 const AUTO_ADVANCE_EMPTY_WINDOWS = 2;
 
 const props = withDefaults(defineProps<{
@@ -79,6 +90,8 @@ const noGap = !prefer.s.showGapBetweenNotesInTimeline;
 const windows = ref<DigestWindow[]>([]);
 const loading = ref(true);
 const loadingMore = ref(false);
+const loadError = ref(false);
+const loadMoreError = ref(false);
 const exhausted = ref(false);
 const sentinelEl = useTemplateRef<HTMLElement>('sentinelEl');
 
@@ -89,9 +102,7 @@ const seenStore = $i ? getSharedDigestSeenStore($i.id) : null;
 let sessionSeenSnapshot = new Set<string>();
 let anchorNowMs = Date.now();
 let nextWindowIndex = 0;
-let cursorUntilId: string | undefined;
-let rawBuffer: Misskey.entities.Note[] = [];
-let rawExhausted = false;
+let rawTimeline: DigestRawTimeline = { notes: [], rawExhausted: false };
 let loadGeneration = 0;
 
 let sentinelObserver: IntersectionObserver | null = null;
@@ -104,7 +115,7 @@ function setupObservers() {
 	if (typeof IntersectionObserver === 'undefined') return;
 
 	sentinelObserver = new IntersectionObserver((records) => {
-		if (records.some(r => r.isIntersecting) && !loading.value && !loadingMore.value && !exhausted.value) {
+		if (records.some(r => r.isIntersecting) && !loading.value && !loadingMore.value && !exhausted.value && !loadError.value && !loadMoreError.value) {
 			void loadNextWindow();
 		}
 	}, { rootMargin: '320px 0px' });
@@ -115,94 +126,75 @@ watch(sentinelEl, (el, prev) => {
 	if (el) sentinelObserver?.observe(el);
 });
 
-async function fetchUntilSince(sinceMs: number, gen: number): Promise<void> {
-	let pages = 0;
-	while (!rawExhausted && pages < MAX_PAGES_PER_WINDOW) {
-		if (gen !== loadGeneration) return;
-
-		const oldestBuffered = rawBuffer.length > 0 ? Date.parse(rawBuffer[rawBuffer.length - 1].createdAt) : Infinity;
-		if (oldestBuffered < sinceMs) break;
-
+async function fetchUntilSince(sinceMs: number, gen: number, pageBudget: number): Promise<number> {
+	let pagesRemaining = pageBudget;
+	while (pagesRemaining > 0 && !hasCompletedDigestWindow(rawTimeline, sinceMs)) {
+		pagesRemaining--;
 		const batch = await misskeyApi('notes/timeline', {
 			limit: PAGE_LIMIT,
+			allowPartial: true,
 			withRenotes: false,
 			withBots: props.withBots,
 			withFiles: props.onlyFiles || undefined,
-			untilId: cursorUntilId,
+			untilId: rawTimeline.cursorUntilId,
 		});
 
-		if (gen !== loadGeneration) return;
-
-		if (batch.length === 0) {
-			rawExhausted = true;
-			break;
-		}
-
-		rawBuffer.push(...batch);
-		cursorUntilId = batch[batch.length - 1].id;
-		pages++;
-
-		if (batch.length < PAGE_LIMIT) {
-			rawExhausted = true;
-			break;
-		}
+		if (gen !== loadGeneration) break;
+		rawTimeline = mergeFetchedRawNotes(rawTimeline, batch);
 	}
+	return pagesRemaining;
 }
 
-async function loadWindowAt(gen: number): Promise<DigestWindow | null> {
+async function loadWindowStep(gen: number): Promise<void> {
 	const windowMs = props.windowHours * 3600_000;
-	const maxLookbackMs = MAX_LOOKBACK_DAYS * 86_400_000;
-	const index = nextWindowIndex;
-	const untilMs = anchorNowMs - index * windowMs;
-	const sinceMs = Math.max(anchorNowMs - maxLookbackMs, untilMs - windowMs);
+	const lookbackCutoffMs = anchorNowMs - MAX_LOOKBACK_MS;
+	let pagesRemaining = MAX_PAGES_PER_STEP;
 
-	if (untilMs <= anchorNowMs - maxLookbackMs) {
-		exhausted.value = true;
-		return null;
+	for (let emptyCount = 0; !exhausted.value && pagesRemaining > 0 && emptyCount <= AUTO_ADVANCE_EMPTY_WINDOWS; emptyCount++) {
+		const index = nextWindowIndex;
+		const untilMs = anchorNowMs - index * windowMs;
+		const sinceMs = Math.max(lookbackCutoffMs, untilMs - windowMs);
+
+		pagesRemaining = await fetchUntilSince(sinceMs, gen, pagesRemaining);
+		if (gen !== loadGeneration) return;
+
+		if (seenStore && windows.value.length === 0) {
+			sessionSeenSnapshot = seenStore.getSnapshot();
+		}
+		const win = buildDigestWindow(rawTimeline.notes, {
+			nowMs: anchorNowMs,
+			sinceMs,
+			untilMs,
+			windowIndex: index,
+			myUserId: $i?.id ?? null,
+			seenIds: sessionSeenSnapshot,
+			includeSeen: props.showSeen,
+		});
+		const completed = hasCompletedDigestWindow(rawTimeline, sinceMs);
+		const updated = updateDigestWindows(windows.value, win, completed);
+		windows.value = updated.windows;
+		nextWindowIndex = updated.nextWindowIndex;
+		if (!completed) return;
+
+		exhausted.value = sinceMs <= lookbackCutoffMs || (rawTimeline.rawExhausted && !rawTimeline.notes.some(note => {
+			if (!isOriginalDigestNote(note, $i?.id ?? null)) return false;
+			if (!props.showSeen && (hasInteractedWithNote(note) || sessionSeenSnapshot.has(note.id))) return false;
+			const createdMs = Date.parse(note.createdAt);
+			return createdMs < sinceMs && createdMs >= lookbackCutoffMs;
+		}));
+		if (win.entries.length > 0) return;
 	}
-
-	await fetchUntilSince(sinceMs, gen);
-	if (gen !== loadGeneration) return null;
-
-	const win = buildDigestWindow(rawBuffer, {
-		nowMs: anchorNowMs,
-		sinceMs,
-		untilMs,
-		windowIndex: index,
-		myUserId: $i?.id ?? null,
-		seenIds: sessionSeenSnapshot,
-		includeSeen: props.showSeen,
-	});
-
-	nextWindowIndex++;
-
-	const reachedLimit = sinceMs <= anchorNowMs - maxLookbackMs;
-	const hasOlderBuffered = rawBuffer.some(note => {
-		if (!isOriginalDigestNote(note, $i?.id ?? null)) return false;
-		if (!props.showSeen && (hasInteractedWithNote(note) || sessionSeenSnapshot.has(note.id))) return false;
-		const createdMs = Date.parse(note.createdAt);
-		return Number.isFinite(createdMs) && createdMs < sinceMs && createdMs >= anchorNowMs - maxLookbackMs;
-	});
-	if (reachedLimit || (rawExhausted && !hasOlderBuffered)) {
-		exhausted.value = true;
-	}
-
-	windows.value = [...windows.value, win];
-	return win;
 }
 
 async function loadNextWindow(): Promise<void> {
-	if (loadingMore.value || exhausted.value) return;
+	if (loading.value || loadingMore.value || exhausted.value || loadError.value) return;
 	const gen = loadGeneration;
 	loadingMore.value = true;
+	loadMoreError.value = false;
 	try {
-		let emptyCount = 0;
-		while (!exhausted.value && emptyCount <= AUTO_ADVANCE_EMPTY_WINDOWS) {
-			const win = await loadWindowAt(gen);
-			if (gen !== loadGeneration) return;
-			if (!win || win.entries.length > 0) break;
-			emptyCount++;
-		}
+		await loadWindowStep(gen);
+	} catch {
+		if (gen === loadGeneration) loadMoreError.value = true;
 	} finally {
 		if (gen === loadGeneration) {
 			loadingMore.value = false;
@@ -214,31 +206,23 @@ async function reloadTimeline(): Promise<void> {
 	const gen = ++loadGeneration;
 	loading.value = true;
 	loadingMore.value = false;
+	loadError.value = false;
+	loadMoreError.value = false;
 	exhausted.value = false;
 	windows.value = [];
-	rawBuffer = [];
-	rawExhausted = false;
-	cursorUntilId = undefined;
+	rawTimeline = { notes: [], rawExhausted: false };
 	nextWindowIndex = 0;
 	anchorNowMs = Date.now();
 
-	try {
-		if (seenStore) {
-			await seenStore.flush();
-			await seenStore.syncFromRemote();
-			if (gen !== loadGeneration) return;
-			sessionSeenSnapshot = seenStore.getSnapshot();
-		} else {
-			sessionSeenSnapshot = new Set();
-		}
+	sessionSeenSnapshot = seenStore ? seenStore.getSnapshot() : new Set();
+	if (seenStore) {
+		void seenStore.flush().then(() => seenStore.syncFromRemote()).catch(() => {});
+	}
 
-		let emptyCount = 0;
-		while (!exhausted.value && emptyCount <= AUTO_ADVANCE_EMPTY_WINDOWS) {
-			const win = await loadWindowAt(gen);
-			if (gen !== loadGeneration) return;
-			if (!win || win.entries.length > 0) break;
-			emptyCount++;
-		}
+	try {
+		await loadWindowStep(gen);
+	} catch {
+		if (gen === loadGeneration) loadError.value = true;
 	} finally {
 		if (gen === loadGeneration) {
 			loading.value = false;
@@ -248,7 +232,7 @@ async function reloadTimeline(): Promise<void> {
 
 async function markAllAsRead(): Promise<void> {
 	if (seenStore) {
-		const ids = windows.value.flatMap(w => w.entries.flatMap(e => e.allNoteIds));
+		const ids = windows.value.flatMap(w => w.entries.flatMap(entry => entry.allNoteIds));
 		if (ids.length > 0) {
 			seenStore.markSeen(ids);
 			await seenStore.flush();
@@ -304,6 +288,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	loadGeneration++;
 	sentinelObserver?.disconnect();
 	mainChannel?.off('registryUpdated', onRegistryUpdated);
 	mainChannel?.dispose();
