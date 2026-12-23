@@ -134,6 +134,8 @@ thisPostIsMissingAltTextIgnore: "Post anyway"
 thisPostIsMissingAltText: "One of the files attached to this post is missing alt text. Please ensure all the attachments have alt text."
 collapseRenotes: "Collapse boosts you've already seen"
 collapseRenotesDescription: "Collapse boosts that you have boosted or reacted to"
+groupRenotes: "Group boosts"
+groupRenotesDescription: "Combine repeated boosts of the same note."
 collapseNotesRepliedTo: "Collapse notes replied to"
 collapseFiles: "Collapse files"
 clone: "Clone"
@@ -382,20 +384,20 @@ _moderationLogTypes:
   setRoot: "Set the root user"
 
 _mfm:
-  pickerMarkdown: "Common Markdown"
-  pickerBasic: "Text and embeds"
+  pickerMarkdown: "Markdown"
+  pickerBasic: "Basic"
   pickerLayout: "Layout"
   pickerAnimation: "Animation"
-  pickerParameterHint: "Long-press or right-click for parameters"
+  pickerParameterHint: "Parameters"
   parameterAlternate: "Alternate direction"
   parameterRounded: "Rounded"
   parameterDashed: "Dashed"
   parameterThick: "Thick"
-  parameterNoClip: "Do not clip content"
+  parameterNoClip: "No clipping"
   parameterFadeOut: "Fade out"
   italic: "Italic"
   strikethrough: "Strikethrough"
-  ruby: "Ruby annotation"
+  ruby: "Ruby"
   uncommonFeature: "This is not a widespread feature, it may not display properly on most other fedi software, including other Misskey forks"
   intro: "MFM is a markup language used on Misskey, Sharkey, Firefish, Akkoma, and more that can be used in many places. Here you can view a list of all available MFM syntax."
   dummy: "Sharkey expands the world of the Fediverse"
@@ -507,8 +509,8 @@ _externalNavigationWarning:
 remoteFollowersWarning: "Remote followers may have incomplete or outdated activity"
 standardUiBackground: "Standard layout background"
 themeBackground: "Theme background"
-customWallpaperNotSet: "Choose an image to use as your wallpaper."
-wallpaperImageOnly: "Choose an image file for the wallpaper."
+customWallpaperNotSet: "No wallpaper selected."
+wallpaperImageOnly: "Please select an image file."
 
 _auth:
   allowed: "Allowed"
@@ -524,7 +526,7 @@ _deck:
   backgroundSource: "Deck background"
   customWallpaper: "Custom wallpaper"
   useProfileBackground: "Use profile background"
-  profileBackgroundNotSet: "Set a background in your profile before selecting this option."
+  profileBackgroundNotSet: "No profile background set."
   _columns:
     following: "Following"
 
@@ -581,7 +583,7 @@ _noteSearch:
   newestToOldest: "Sort by newest to oldest"
   sortMode: "Sort by"
   _sortMode:
-    date: "Time (newest first)"
+    date: "Newest first"
     relevance: "Relevance"
   fileType: "File Type"
   _fileType:

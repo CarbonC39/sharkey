@@ -101,18 +101,20 @@ describe('useGroupedNotes', () => {
 		mocks.handlers.clear();
 	});
 
-	test('groups a warm page and reacts to incoming wrappers and preference changes', async () => {
+	test('groups a warm page without hiding the original note and reacts to incoming wrappers and preference changes', async () => {
 		const first = makeRenote('renote-1', 'alice', 'target');
 		const second = makeRenote('renote-2', 'bob', 'target');
 		const original = makeNote('target', 'author');
 		const { paging, grouped, wrapper } = makeHarness([first, second, original]);
 
-		expect(grouped.value).toHaveLength(1);
+		expect(grouped.value).toHaveLength(2);
 		expect(grouped.value[0]).toMatchObject({ note: first, renotes: [first, second] });
+		expect(grouped.value[1]).toMatchObject({ note: original, renotes: [] });
 
 		const arriving = makeRenote('renote-3', 'carol', 'target');
 		paging.value.items.set(arriving.id, arriving);
 		await nextTick();
+		expect(grouped.value).toHaveLength(2);
 		expect(grouped.value[0].renotes.map(note => note.id)).toEqual([first.id, second.id, arriving.id]);
 
 		prefer.s.groupRenotes = false;
@@ -122,8 +124,9 @@ describe('useGroupedNotes', () => {
 
 		prefer.s.groupRenotes = true;
 		await nextTick();
-		expect(grouped.value).toHaveLength(1);
+		expect(grouped.value).toHaveLength(2);
 		expect(grouped.value[0].renotes.map(note => note.id)).toEqual([first.id, second.id, arriving.id]);
+		expect(grouped.value[1]).toMatchObject({ note: original, renotes: [] });
 		wrapper.unmount();
 	});
 

@@ -24,18 +24,20 @@ Displays a note in the Sharkey style. Used to show the "main" note in a given co
 		<Mfm :text="getNoteSummary(appearNote.reply)" :plain="true" :nowrap="true" :author="appearNote.reply.user" :nyaize="'respect'" :class="$style.collapsedInReplyToText" @click="inReplyToCollapsed = false"/>
 	</div>
 	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
-	<SkRenoteUsers v-if="renotes && (renotes.length > 1 || (!isRenote && renotes.length > 0))" :renotes="renotes" :class="$style.groupedRenotes"/>
-	<div v-else-if="isRenote" :class="$style.renote">
+	<div v-if="isRenote" :class="[$style.renote, { [$style.renoteGrouped]: isGroupedRenote }]">
 		<div v-if="note.channel" :class="$style.colorBar" :style="{ background: note.channel.color }"></div>
-		<MkAvatar :class="$style.renoteAvatar" :user="note.user" link preview/>
-		<i class="ti ti-repeat" style="margin-right: 4px;"></i>
-		<I18n :src="i18n.ts.renotedBy" tag="span" :class="$style.renoteText">
-			<template #user>
-				<MkA v-user-preview="note.userId" :class="$style.renoteUserName" :to="userPage(note.user)">
-					<MkUserName :user="note.user"/>
-				</MkA>
-			</template>
-		</I18n>
+		<SkRenoteUsers v-if="isGroupedRenote" :renotes="renotes!" :class="$style.groupedRenotes"/>
+		<template v-else>
+			<MkAvatar :class="$style.renoteAvatar" :user="note.user" link preview/>
+			<i class="ti ti-repeat" style="margin-right: 4px;"></i>
+			<I18n :src="i18n.ts.renotedBy" tag="span" :class="$style.renoteText">
+				<template #user>
+					<MkA v-user-preview="note.userId" :class="$style.renoteUserName" :to="userPage(note.user)">
+						<MkUserName :user="note.user"/>
+					</MkA>
+				</template>
+			</I18n>
+		</template>
 		<div :class="$style.renoteInfo">
 			<button ref="renoteTime" :class="$style.renoteTime" class="_button" @mousedown.prevent="showRenoteMenu()">
 				<i class="ti ti-dots" :class="$style.renoteMenu"></i>
@@ -269,6 +271,7 @@ function noteclick(id: string) {
 }
 
 const isRenote = Misskey.note.isPureRenote(note.value);
+const isGroupedRenote = computed(() => isRenote && (props.renotes?.length ?? 0) > 1);
 
 const rootComp = useTemplateRef('rootComp');
 const rootEl = computed(() => rootComp.value?.rootEl ?? null);
@@ -953,10 +956,6 @@ function emitUpdReaction(emoji: string, delta: number) {
 	padding-bottom: 0;
 }
 
-.groupedRenotes + .article {
-	padding-top: 8px;
-}
-
 .renote {
 	position: relative;
 	display: flex;
@@ -992,6 +991,17 @@ function emitUpdReaction(emoji: string, delta: number) {
 	}
 }
 
+.renoteGrouped {
+	align-items: flex-start;
+	gap: 8px;
+	white-space: normal;
+}
+
+.groupedRenotes {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
 .renoteAvatar {
 	flex-shrink: 0;
 	display: none; /* same as Firefish, but keeping the element around in case someone wants to add it back via CSS override */
@@ -1013,6 +1023,8 @@ function emitUpdReaction(emoji: string, delta: number) {
 
 .renoteInfo {
 	margin-left: auto;
+	flex-shrink: 0;
+	white-space: nowrap;
 	font-size: 0.9em;
 }
 

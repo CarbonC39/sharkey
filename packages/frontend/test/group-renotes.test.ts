@@ -33,7 +33,7 @@ function makeRenote(id: string, userId: string, targetId: string, options: Recor
 }
 
 describe('groupRenotes', () => {
-	test('groups separated pure renotes in first-seen order, keeping the first wrapper and deduplicating users', () => {
+	test('groups separated pure renotes in first-seen order without hiding the original note', () => {
 		const firstAlice = makeRenote('renote-a1', 'alice', 'target-a');
 		const targetB = makeNote('target-b', 'author-b');
 		const bob = makeRenote('renote-b1', 'bob', 'target-a');
@@ -42,9 +42,10 @@ describe('groupRenotes', () => {
 
 		const groups = groupRenotes([firstAlice, targetB, bob, secondAlice, originalA], true);
 
-		expect(groups.map(group => group.id)).toEqual(['renote-a1', 'target-b']);
+		expect(groups.map(group => group.id)).toEqual(['renote-a1', 'target-b', 'target-a']);
 		expect(groups[0]).toMatchObject({ id: 'renote-a1', note: firstAlice, renotes: [firstAlice, bob] });
 		expect(groups[1]).toMatchObject({ id: 'target-b', note: targetB, renotes: [] });
+		expect(groups[2]).toMatchObject({ id: 'target-a', note: originalA, renotes: [] });
 	});
 
 	test.each([
@@ -62,17 +63,26 @@ describe('groupRenotes', () => {
 		expect(groups[0]).toMatchObject({ note: quote, renotes: [] });
 	});
 
-	test('merges an original post with its pure renotes and combines ad markers', () => {
+	test('keeps an original post separate from its pure renotes and preserves ad markers', () => {
 		const original = makeNote('target-id', 'author');
-		const renote = makeRenote('renote-id', 'booster', 'target-id') as Misskey.entities.Note & { _shouldInsertAd_?: boolean };
-		renote._shouldInsertAd_ = true;
+		const firstRenote = makeRenote('renote-1', 'booster-1', 'target-id');
+		const secondRenote = makeRenote('renote-2', 'booster-2', 'target-id') as Misskey.entities.Note & { _shouldInsertAd_?: boolean };
+		secondRenote._shouldInsertAd_ = true;
 
-		expect(groupRenotes([original, renote], true)).toEqual([{
-			id: 'target-id',
-			note: original,
-			renotes: [renote],
-			shouldInsertAd: true,
-		}]);
+		expect(groupRenotes([original, firstRenote, secondRenote], true)).toEqual([
+			{
+				id: 'target-id',
+				note: original,
+				renotes: [],
+				shouldInsertAd: false,
+			},
+			{
+				id: 'renote-1',
+				note: firstRenote,
+				renotes: [firstRenote, secondRenote],
+				shouldInsertAd: true,
+			},
+		]);
 	});
 
 	test('keeps each raw note and its own id when grouping is disabled', () => {
@@ -91,7 +101,10 @@ describe('groupRenotes', () => {
 		const original = makeNote('target-id', 'author');
 
 		expect(groupRenotes([renote], true)).toHaveLength(1);
-		expect(groupRenotes([renote, original], true)[0].renotes).toEqual([renote]);
+		expect(groupRenotes([renote, original], true)).toEqual([
+			{ id: 'renote-id', note: renote, renotes: [renote], shouldInsertAd: false },
+			{ id: 'target-id', note: original, renotes: [], shouldInsertAd: false },
+		]);
 		expect(groupRenotes([original], true)).toEqual([{
 			id: 'target-id', note: original, renotes: [], shouldInsertAd: false,
 		}]);

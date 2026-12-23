@@ -149,7 +149,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['renote', 'group', 'merge']">
+							<SearchMarker :keywords="['renote', 'boost', 'group', 'merge']">
 								<MkPreferenceContainer k="groupRenotes">
 									<MkSwitch v-model="groupRenotes">
 										<template #label><SearchLabel>{{ i18n.ts.groupRenotes }}</SearchLabel></template>

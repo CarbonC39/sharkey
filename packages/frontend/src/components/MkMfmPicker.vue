@@ -142,7 +142,7 @@ function choose(item: MfmPickerItem, params: string[] = [], fromParameterMenu = 
 
 function parameterMenu(item: MfmPickerItem): MenuItem[] {
 	return [
-		{ type: 'label', text: getLabel(item), caption: mfmLocale.pickerParameterHint },
+		{ type: 'label', text: getLabel(item) },
 		{ text: item.defaultParams?.length ? i18n.ts.recommended : i18n.ts.default, icon: 'ph-check ph-bold ph-lg', action: () => choose(item, [], true) },
 		...(item.parameterPresets ?? []).map(preset => ({
 			text: preset.labelKey?.startsWith('_mfm.')

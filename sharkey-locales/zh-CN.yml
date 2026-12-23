@@ -134,6 +134,8 @@ thisPostIsMissingAltTextIgnore: "继续发帖"
 thisPostIsMissingAltText: "有一个文件缺少替代文本。请确保所有附件都添加了替代文本。"
 collapseRenotes: "折叠已阅读的转贴"
 collapseRenotesDescription: "折叠已转发过或已回应过的帖子的转贴"
+groupRenotes: "合并显示转发"
+groupRenotesDescription: "将同一帖子的重复转发合并显示。"
 collapseNotesRepliedTo: "折叠回复过的帖子"
 collapseFiles: "折叠文件"
 clone: "复制"
@@ -380,16 +382,16 @@ _moderationLogTypes:
   setRoot: "设定了根 (root) 用户"
 
 _mfm:
-  pickerMarkdown: "常用 Markdown"
-  pickerBasic: "文本与嵌入"
+  pickerMarkdown: "Markdown"
+  pickerBasic: "基础"
   pickerLayout: "布局"
   pickerAnimation: "动画"
-  pickerParameterHint: "长按或右键可选择参数"
+  pickerParameterHint: "参数"
   parameterAlternate: "往返旋转"
   parameterRounded: "圆角"
   parameterDashed: "虚线"
   parameterThick: "粗边框"
-  parameterNoClip: "不裁剪内容"
+  parameterNoClip: "不裁剪"
   parameterFadeOut: "淡出"
   italic: "斜体"
   strikethrough: "删除线"
@@ -505,8 +507,8 @@ _externalNavigationWarning:
 remoteFollowersWarning: "远程用户的活动记录可能不完整或已过时"
 standardUiBackground: "普通界面背景"
 themeBackground: "主题背景"
-customWallpaperNotSet: "请选择一张图片作为壁纸。"
-wallpaperImageOnly: "壁纸只能使用图片文件。"
+customWallpaperNotSet: "尚未选择壁纸。"
+wallpaperImageOnly: "请选择图片文件。"
 
 _auth:
   allowed: "已允许"
@@ -521,8 +523,8 @@ _announcement:
 _deck:
   backgroundSource: "Deck 背景"
   customWallpaper: "自定义壁纸"
-  useProfileBackground: "使用个人背景"
-  profileBackgroundNotSet: "请先在个人资料中设置背景图，再选择此选项。"
+  useProfileBackground: "使用个人资料背景"
+  profileBackgroundNotSet: "尚未设置个人资料背景。"
   _columns:
     following: "关注中"
 
@@ -571,7 +573,7 @@ _noteSearch:
   newestToOldest: "从新到旧排序"
   sortMode: "排序方式"
   _sortMode:
-    date: "时间（从新到旧）"
+    date: "从新到旧"
     relevance: "相关性"
   fileType: "文件类型"
   _fileType:

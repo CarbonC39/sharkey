@@ -4256,11 +4256,11 @@ export interface Locale extends ILocale {
      */
     "collapseRenotesDescription": string;
     /**
-     * リノートをまとめて表示
+     * Group boosts
      */
     "groupRenotes": string;
     /**
-     * 直近100件のリノート対象の範囲内で同じノートのリノートをまとめ、リノートしたユーザーのアイコンを表示します。
+     * Combine repeated boosts of the same note.
      */
     "groupRenotesDescription": string;
     /**
@@ -10647,7 +10647,7 @@ export interface Locale extends ILocale {
          */
         "useProfileBackground": string;
         /**
-         * Set a background in your profile before selecting this option.
+         * No profile background set.
          */
         "profileBackgroundNotSet": string;
     };
@@ -12645,11 +12645,11 @@ export interface Locale extends ILocale {
     };
     "_mfm": {
         /**
-         * Common Markdown
+         * Markdown
          */
         "pickerMarkdown": string;
         /**
-         * Text and embeds
+         * Basic
          */
         "pickerBasic": string;
         /**
@@ -12661,7 +12661,7 @@ export interface Locale extends ILocale {
          */
         "pickerAnimation": string;
         /**
-         * Long-press or right-click for parameters
+         * Parameters
          */
         "pickerParameterHint": string;
         /**
@@ -12681,7 +12681,7 @@ export interface Locale extends ILocale {
          */
         "parameterThick": string;
         /**
-         * Do not clip content
+         * No clipping
          */
         "parameterNoClip": string;
         /**
@@ -12697,7 +12697,7 @@ export interface Locale extends ILocale {
          */
         "strikethrough": string;
         /**
-         * Ruby annotation
+         * Ruby
          */
         "ruby": string;
         /**
@@ -13098,11 +13098,11 @@ export interface Locale extends ILocale {
      */
     "themeBackground": string;
     /**
-     * Choose an image to use as your wallpaper.
+     * No wallpaper selected.
      */
     "customWallpaperNotSet": string;
     /**
-     * Choose an image file for the wallpaper.
+     * Please select an image file.
      */
     "wallpaperImageOnly": string;
     /**
@@ -13196,7 +13196,7 @@ export interface Locale extends ILocale {
         "sortMode": string;
         "_sortMode": {
             /**
-             * Time (newest first)
+             * Newest first
              */
             "date": string;
             /**

@@ -5,21 +5,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="renotes.length > 0" :class="$style.root" role="group" :aria-label="i18n.tsx._notification.renotedBySomeUsers({ n: renotes.length })">
-	<div :class="$style.icon"><i class="ti ti-repeat" aria-hidden="true"></i></div>
-	<div :class="$style.body">
-		<div :class="$style.label">{{ i18n.tsx._notification.renotedBySomeUsers({ n: renotes.length }) }}</div>
-		<div :class="$style.avatars">
-			<MkAvatar
-				v-for="renote in renotes"
-				:key="renote.userId"
-				:class="$style.avatar"
-				:user="renote.user"
-				:aria-label="renote.user.name ?? renote.user.username"
-				link
-				preview
-			/>
-		</div>
+	<i class="ti ti-repeat" :class="$style.icon" aria-hidden="true"></i>
+	<div :class="$style.avatars">
+		<MkAvatar
+			v-for="renote in renotes"
+			:key="renote.userId"
+			:class="$style.avatar"
+			:user="renote.user"
+			:aria-label="renote.user.name ?? renote.user.username"
+			link
+			preview
+		/>
 	</div>
+	<span :class="$style.label">{{ i18n.tsx._notification.renotedBySomeUsers({ n: renotes.length }) }}</span>
 </div>
 </template>
 
@@ -35,57 +33,35 @@ defineProps<{
 <style lang="scss" module>
 .root {
 	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	box-sizing: border-box;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 6px;
 	min-width: 0;
-	max-width: 100%;
-	padding: 16px 32px 8px;
+	min-height: 28px;
+	line-height: 24px;
+	white-space: normal;
 }
 
 .icon {
-	display: grid;
-	place-items: center;
-	flex: 0 0 32px;
-	height: 32px;
-	border-radius: var(--MI-radius-full);
-	background: #36d298;
-	color: #fff;
-	font-size: 15px;
-}
-
-.body {
-	flex: 1;
-	min-width: 0;
-}
-
-.label {
-	font-size: 0.9em;
-	overflow-wrap: anywhere;
+	flex-shrink: 0;
 }
 
 .avatars {
 	display: flex;
+	align-items: center;
 	flex-wrap: wrap;
-	gap: 8px;
-	margin-top: 8px;
+	gap: 4px;
+	min-width: 0;
 }
 
 .avatar {
-	flex: 0 0 38px;
-	width: 38px;
-	height: 38px;
+	flex: 0 0 22px;
+	width: 22px;
+	height: 22px;
 }
 
-@container (max-width: 580px) {
-	.root { padding: 12px 26px 8px; }
-}
-
-@container (max-width: 500px) {
-	.root { padding: 10px 22px 8px; }
-}
-
-@container (max-width: 480px) {
-	.root { padding: 8px 16px; }
+.label {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 </style>
