@@ -332,7 +332,6 @@ _dispatch:
   showSeen: "显示已读帖子"
   clearSeen: "清除已读记录"
   allRead: "没有未读帖子"
-  loadOlder: "加载更早内容"
 _pages:
   blocks:
     dynamicDescription: "这个内容块类型已经被移除。以后请使用 {play}。"

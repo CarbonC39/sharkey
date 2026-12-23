@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-if="loading && allEntriesCount === 0"/>
 		<template v-else-if="allEntriesCount === 0">
 			<MkResult type="empty" :text="i18n.ts._dispatch.allRead">
-				<MkButton v-if="!exhausted" :disabled="loadingMore" @click="loadNextWindow()">
-					{{ i18n.ts._dispatch.loadOlder }}
+				<MkButton v-if="!exhausted" :class="$style.more" :wait="loadingMore" primary rounded @click="loadNextWindow()">
+					{{ i18n.ts.loadMore }}
 				</MkButton>
 			</MkResult>
 		</template>
@@ -30,10 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 
-			<div ref="sentinelEl" :class="$style.footer">
-				<MkLoading v-if="loadingMore" :em="true"/>
-				<MkButton v-else-if="!exhausted" :class="$style.loadMoreButton" @click="loadNextWindow()">
-					{{ i18n.ts._dispatch.loadOlder }}
+			<div v-if="!exhausted || loadingMore" ref="sentinelEl" :class="$style.footer">
+				<MkLoading v-if="loadingMore"/>
+				<MkButton v-else :class="$style.more" :wait="loadingMore" primary rounded @click="loadNextWindow()">
+					{{ i18n.ts.loadMore }}
 				</MkButton>
 			</div>
 		</div>
@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { DigestEntry, DigestWindow, DigestWindowHours } from '@/utility/digest-timeline.js';
-import { buildDigestWindow, DEFAULT_DIGEST_WINDOW_HOURS } from '@/utility/digest-timeline.js';
+import { buildDigestWindow, DEFAULT_DIGEST_WINDOW_HOURS, isOriginalDigestNote } from '@/utility/digest-timeline.js';
 import { createDigestSeenStore } from '@/utility/digest-seen.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -242,8 +242,13 @@ async function loadWindowAt(gen: number): Promise<DigestWindow | null> {
 	nextWindowIndex++;
 
 	const reachedLimit = sinceMs <= anchorNowMs - maxLookbackMs;
-	const oldestBuffered = rawBuffer.length > 0 ? Date.parse(rawBuffer[rawBuffer.length - 1].createdAt) : Infinity;
-	if (reachedLimit || (rawExhausted && oldestBuffered >= sinceMs)) {
+	const hasOlderBuffered = rawBuffer.some(note => {
+		if (!isOriginalDigestNote(note, $i?.id ?? null)) return false;
+		if (!props.showSeen && sessionSeenSnapshot.has(note.id)) return false;
+		const createdMs = Date.parse(note.createdAt);
+		return Number.isFinite(createdMs) && createdMs < sinceMs && createdMs >= anchorNowMs - maxLookbackMs;
+	});
+	if (reachedLimit || (rawExhausted && !hasOlderBuffered)) {
 		exhausted.value = true;
 	}
 
@@ -412,12 +417,11 @@ defineExpose({
 }
 
 .footer {
-	display: flex;
-	justify-content: center;
-	padding: 16px;
+	padding: 16px 0;
 }
 
-.loadMoreButton {
-	min-width: 160px;
+.more {
+	margin-left: auto;
+	margin-right: auto;
 }
 </style>

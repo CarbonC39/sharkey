@@ -8,11 +8,11 @@ import { instance } from '@/instance.js';
 
 export const basicTimelineTypes = [
 	'home',
-	'dispatch',
 	'local',
 	'social',
 	'bubble',
 	'global',
+	'dispatch',
 ] as const;
 
 export type BasicTimelineType = typeof basicTimelineTypes[number];

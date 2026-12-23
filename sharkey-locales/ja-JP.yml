@@ -266,7 +266,6 @@ _dispatch:
   showSeen: "既読のノートを表示"
   clearSeen: "既読履歴をクリア"
   allRead: "未読のノートはありません"
-  loadOlder: "さらに読み込む"
 _pages:
   blocks:
     dynamicDescription: "このブロックは廃止されています。今後は{play}を利用してください。"

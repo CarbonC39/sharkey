@@ -116,8 +116,6 @@ async function setType() {
 		items: [{
 			value: 'home' as const, text: i18n.ts._timelines.home,
 		}, {
-			value: 'dispatch' as const, text: i18n.ts._timelines.dispatch,
-		}, {
 			value: 'local' as const, text: i18n.ts._timelines.local,
 		}, {
 			value: 'social' as const, text: i18n.ts._timelines.social,
@@ -125,6 +123,8 @@ async function setType() {
 			value: 'bubble' as const, text: i18n.ts._timelines.bubble,
 		}, {
 			value: 'global' as const, text: i18n.ts._timelines.global,
+		}, {
+			value: 'dispatch' as const, text: i18n.ts._timelines.dispatch,
 		}],
 	});
 	if (canceled) {

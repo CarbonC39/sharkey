@@ -334,7 +334,6 @@ _dispatch:
   showSeen: "Show read notes"
   clearSeen: "Clear read history"
   allRead: "No unread notes"
-  loadOlder: "Load older"
 _pages:
   blocks:
     dynamicDescription: "This block type has been removed. Please use {play} from now on."

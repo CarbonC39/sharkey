@@ -12684,10 +12684,6 @@ export interface Locale extends ILocale {
          * No unread notes
          */
         "allRead": string;
-        /**
-         * Load older
-         */
-        "loadOlder": string;
     };
     "_mfm": {
         /**
