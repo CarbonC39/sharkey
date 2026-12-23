@@ -4,9 +4,106 @@
  */
 
 import * as assert from 'assert';
-import { normalize, convertLegacyReactions } from '@/core/ReactionService.js';
+import { expect, jest } from '@jest/globals';
+import { ReactionService, normalize, convertLegacyReactions, decodeReaction } from '@/core/ReactionService.js';
+import { IdentifiableError } from '@/misc/identifiable-error.js';
+import type { MiEmoji, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+
+function setupReaction(overrides: Partial<MiEmoji> = {}, alreadyUsed = false, previousReaction?: MiNoteReaction) {
+	const emoji = {
+		name: 'cat',
+		host: null,
+		localOnly: false,
+		isSensitive: false,
+		roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+		...overrides,
+	};
+	let storedReaction = previousReaction;
+	const query = {
+		insert: () => query,
+		values: jest.fn((record: MiNoteReaction) => {
+			storedReaction ??= record;
+			return query;
+		}),
+		orIgnore: () => query,
+		execute: async () => {},
+		select: () => query,
+		where: () => query,
+		getOneOrFail: async () => storedReaction,
+	};
+	const manager = { createQueryBuilder: () => query };
+	const transaction = jest.fn((run: (tem: typeof manager) => Promise<unknown>) => run(manager));
+	const existsBy = jest.fn(async (_criteria: { noteId: string; reaction: string }) => alreadyUsed);
+	const fetchMaybe = jest.fn(async (_key: string) => emoji);
+	const deleteReaction = jest.fn();
+	const service: ReactionService = Object.assign(Object.create(ReactionService.prototype), {
+		meta: { enableReactionsBuffering: true },
+		noteReactionsRepository: { existsBy },
+		db: { transaction },
+		utilityService: {
+			toPunyNullable: (host?: string) => host ?? null,
+			isSelfHost: (host: string) => host === 'self.example',
+			isFederationAllowedHost: () => true,
+			isMediaSilencedHost: () => false,
+		},
+		customEmojiService: { emojisByKeyCache: { fetchMaybe } },
+		roleService: { getUserRoles: async () => [] },
+		noteVisibilityService: { checkNoteVisibilityAsync: async () => ({ accessible: true }) },
+		idService: { gen: () => 'new-reaction', parse: () => ({ date: new Date(0) }) },
+		reactionsBufferingService: { create: jest.fn() },
+		collapsedQueueService: { updateUserQueue: { enqueue: jest.fn() } },
+		timeService: { now: Date.now(), date: new Date() },
+		globalEventService: { publishNoteStream: jest.fn() },
+		cacheService: { threadMutingsCache: { fetch: async () => new Set<string>() } },
+		notificationService: { createNotification: jest.fn() },
+		decodeReaction,
+	});
+	Object.defineProperty(service, 'delete', { value: deleteReaction });
+	return { service, transaction, existsBy, fetchMaybe, deleteReaction, getStoredReaction: () => storedReaction };
+}
 
 describe('ReactionService', () => {
+	describe('qualified custom reactions', () => {
+		const remoteUser = { id: 'reactor', host: 'remote.example' } as MiUser;
+		const localNote = { id: 'note', userId: 'author', userHost: null, emojis: ['cat'] } as MiNote;
+
+		test.each([false, true])('canonicalizes a local emoji qualified with the self host (existing reaction: %s)', async alreadyUsed => {
+			const { service, existsBy, fetchMaybe, getStoredReaction } = setupReaction({}, alreadyUsed);
+			const note = alreadyUsed ? { ...localNote, emojis: [] } : localNote;
+
+			await service.create(remoteUser, note, ':cat@self.example:');
+
+			expect(existsBy).toHaveBeenCalledWith({ noteId: note.id, reaction: ':cat:' });
+			expect(fetchMaybe).toHaveBeenCalledWith('cat');
+			expect(getStoredReaction()?.reaction).toBe(':cat:');
+		});
+
+		test.each([
+			{ reason: 'absent from the note', note: { ...localNote, emojis: [] }, emoji: {} },
+			{ reason: 'local-only', note: localNote, emoji: { localOnly: true } },
+			{ reason: 'sensitive', note: { ...localNote, reactionAcceptance: 'nonSensitiveOnly' as const }, emoji: { isSensitive: true } },
+		])('falls back for a remote actor when the self-host emoji is $reason', async ({ note, emoji }) => {
+			const { service, getStoredReaction } = setupReaction(emoji);
+			await service.create(remoteUser, note, ':cat@self.example:');
+			expect(getStoredReaction()?.reaction).toBe('❤');
+		});
+
+		test('rejects a local switch to a role-limited remote emoji before changing the previous reaction', async () => {
+			const localUser = { id: 'reactor', host: null } as MiUser;
+			const previous = { id: 'previous-reaction', noteId: localNote.id, userId: localUser.id, reaction: '🚀' };
+			const emoji = { host: 'remote.example', roleIdsThatCanBeUsedThisEmojiAsReaction: ['required-role'] };
+			const { service, transaction, deleteReaction, getStoredReaction } = setupReaction(emoji, true, previous);
+
+			const result = service.create(localUser, localNote, ':cat@remote.example:');
+
+			await expect(result).rejects.toBeInstanceOf(IdentifiableError);
+			await expect(result).rejects.toMatchObject({ id: '4b8d19e5-5f93-4e28-9c6b-7b4372821e68' });
+			expect(transaction).not.toHaveBeenCalled();
+			expect(deleteReaction).not.toHaveBeenCalled();
+			expect(getStoredReaction()).toEqual(previous);
+		});
+	});
+
 	describe('normalize', () => {
 		test('絵文字リアクションはそのまま', async () => {
 			assert.strictEqual(normalize('👍'), '👍');

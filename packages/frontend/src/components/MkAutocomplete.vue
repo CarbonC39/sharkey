@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" :class="$style.root" class="_popup _shadow" :style="{ zIndex }" @contextmenu.prevent="() => {}">
 	<ol v-if="type === 'user'" ref="suggests" :class="$style.list">
-		<li v-for="user in users" tabindex="-1" :class="$style.item" @click="complete(type, user)" @keydown="onKeydown">
-			<img :class="$style.avatar" :src="user.avatarUrl"/>
+		<li v-for="user in users" :key="user.id" tabindex="-1" :class="$style.item" @click="complete(type, user)" @keydown="onKeydown">
+			<img :class="$style.avatar" :src="user.avatarUrl ?? undefined"/>
 			<span :class="$style.userName">
 				<MkUserName :key="user.id" :user="user"/>
 			</span>
@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<li tabindex="-1" :class="$style.item" @click="chooseUser()" @keydown="onKeydown">{{ i18n.ts.selectUser }}</li>
 	</ol>
 	<ol v-else-if="type === 'hashtag' && hashtags.length > 0" ref="suggests" :class="$style.list">
-		<li v-for="hashtag in hashtags" tabindex="-1" :class="$style.item" @click="complete(type, hashtag)" @keydown="onKeydown">
+		<li v-for="hashtag in hashtags" :key="hashtag" tabindex="-1" :class="$style.item" @click="complete(type, hashtag)" @keydown="onKeydown">
 			<span class="name">{{ hashtag }}</span>
 		</li>
 	</ol>
@@ -31,12 +31,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</li>
 	</ol>
 	<ol v-else-if="type === 'mfmTag' && mfmTags.length > 0" ref="suggests" :class="$style.list">
-		<li v-for="tag in mfmTags" tabindex="-1" :class="$style.item" @click="complete(type, tag)" @keydown="onKeydown">
+		<li v-for="tag in mfmTags" :key="tag" tabindex="-1" :class="$style.item" @click="complete(type, tag)" @keydown="onKeydown">
 			<span>{{ tag }}</span>
 		</li>
 	</ol>
 	<ol v-else-if="type === 'mfmParam' && mfmParams.length > 0" ref="suggests" :class="$style.list">
-		<li v-for="param in mfmParams" tabindex="-1" :class="$style.item" @click="complete(type, q.params.toSpliced(-1, 1, param).join(','))" @keydown="onKeydown">
+		<li v-for="param in mfmParams" :key="param" tabindex="-1" :class="$style.item" @click="complete(type, q.params.toSpliced(-1, 1, param).join(','))" @keydown="onKeydown">
 			<span>{{ param }}</span>
 		</li>
 	</ol>
@@ -44,11 +44,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-import { markRaw, ref, useTemplateRef, computed, onUpdated, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
+import { markRaw, ref, useTemplateRef, computed, onUpdated, onMounted, onBeforeUnmount, watch } from 'vue';
 import sanitizeHtml from 'sanitize-html';
 import { emojilist, getEmojiName } from '@@/js/emojilist.js';
 import { char2twemojiFilePath, char2fluentEmojiFilePath, char2tossfaceFilePath } from '@@/js/emoji-base.js';
 import { MFM_TAGS, MFM_PARAMS } from '@@/js/const.js';
+import type { entities } from 'misskey-js';
 import type { EmojiDef } from '@/utility/search-emoji.js';
 import contains from '@/utility/contains.js';
 import { acct } from '@/filters/user.js';
@@ -63,7 +64,7 @@ import { prefer } from '@/preferences.js';
 
 export type CompleteInfo = {
 	user: {
-		payload: any;
+		payload: entities.UserLite;
 		query: string | null;
 	},
 	hashtag: {
@@ -99,7 +100,7 @@ const unicodeEmojiDB = computed(() => {
 	//#region Unicode Emoji
 	const char2path = prefer.r.emojiStyle.value === 'twemoji' ? char2twemojiFilePath : prefer.r.emojiStyle.value === 'tossface' ? char2tossfaceFilePath : char2fluentEmojiFilePath;
 
-	const unicodeEmojiDB: EmojiDef[] = lib.map(x => ({
+	const entries: EmojiDef[] = lib.map(x => ({
 		emoji: x.char,
 		name: x.name,
 		url: char2path(x.char),
@@ -108,7 +109,7 @@ const unicodeEmojiDB = computed(() => {
 	for (const index of Object.values(store.s.additionalUnicodeEmojiIndexes)) {
 		for (const [emoji, keywords] of Object.entries(index)) {
 			for (const k of keywords) {
-				unicodeEmojiDB.push({
+				entries.push({
 					emoji: emoji,
 					name: k,
 					aliasOf: getEmojiName(emoji),
@@ -118,9 +119,9 @@ const unicodeEmojiDB = computed(() => {
 		}
 	}
 
-	unicodeEmojiDB.sort((a, b) => a.name.length - b.name.length);
+	entries.sort((a, b) => a.name.length - b.name.length);
 
-	return unicodeEmojiDB;
+	return entries;
 });
 
 const emojiDb = computed(() => {
@@ -137,15 +138,13 @@ const emojiDb = computed(() => {
 			isCustomEmoji: true,
 		});
 
-		if (x.aliases) {
-			for (const alias of x.aliases) {
-				customEmojiDB.push({
-					name: alias,
-					aliasOf: x.name,
-					emoji: `:${x.name}:`,
-					isCustomEmoji: true,
-				});
-			}
+		for (const alias of x.aliases) {
+			customEmojiDB.push({
+				name: alias,
+				aliasOf: x.name,
+				emoji: `:${x.name}:`,
+				isCustomEmoji: true,
+			});
 		}
 	}
 
@@ -167,7 +166,7 @@ type PropsType<T extends keyof CompleteInfo> = {
 	q: CompleteInfo[T]['query'];
 	// なぜかわからないけど HTMLTextAreaElement | HTMLInputElement だと addEventListener/removeEventListenerがエラー
 	textarea: (HTMLTextAreaElement | HTMLInputElement) & HTMLElement;
-	close: () => void;
+	close: () => void; // eslint-disable-line id-denylist -- Existing component prop.
 	x: number;
 	y: number;
 };
@@ -185,21 +184,22 @@ const suggests = ref<Element>();
 const rootEl = useTemplateRef('rootEl');
 
 const fetching = ref(true);
-const users = ref<any[]>([]);
-const hashtags = ref<any[]>([]);
+const users = ref<entities.UserLite[]>([]);
+const hashtags = ref<string[]>([]);
 const emojis = ref<(EmojiDef)[]>([]);
 const items = ref<Element[] | HTMLCollection>([]);
 const mfmTags = ref<string[]>([]);
 const mfmParams = ref<string[]>([]);
 const select = ref(-1);
 const zIndex = os.claimZIndex('high');
+let userSearchTimer: number | undefined;
+let userSearchVersion = 0;
 
 function complete<T extends keyof CompleteInfo>(type: T, value: CompleteInfo[T]['payload']) {
 	emit('done', { type, value });
 	emit('closed');
-	if (type === 'emoji' || type === 'emojiComplete') {
-		let recents = store.s.recentlyUsedEmojis;
-		recents = recents.filter((emoji: any) => emoji !== value);
+	if ((type === 'emoji' || type === 'emojiComplete') && typeof value === 'string') {
+		const recents = store.s.recentlyUsedEmojis.filter(emoji => emoji !== value);
 		recents.unshift(value);
 		store.set('recentlyUsedEmojis', recents.splice(0, 32));
 	}
@@ -222,6 +222,8 @@ function setPosition() {
 }
 
 function exec() {
+	window.clearTimeout(userSearchTimer);
+	const searchVersion = ++userSearchVersion;
 	select.value = -1;
 	if (suggests.value) {
 		for (const el of Array.from(items.value)) {
@@ -238,47 +240,59 @@ function exec() {
 		const query = props.q;
 		const [username, host] = query.split('@');
 		const cacheKey = `autocomplete:user:${query}`;
-		const cache = sessionStorage.getItem(cacheKey);
 
-		if (cache) {
-			users.value = JSON.parse(cache);
-			fetching.value = false;
-		} else {
-			users.value = [];
-			fetching.value = true;
+		try {
+			const cache = window.sessionStorage.getItem(cacheKey);
+			if (cache) {
+				users.value = JSON.parse(cache);
+				fetching.value = false;
+				return;
+			}
+		} catch {
+			// Continue without the cache.
+		}
+
+		users.value = [];
+		fetching.value = true;
+		const isCurrentSearch = () => props.q === query && userSearchVersion === searchVersion;
+		userSearchTimer = window.setTimeout(() => {
 			misskeyApi('users/search-by-username-and-host', {
 				username: username,
 				host: host,
 				limit: 10,
 				detail: false,
 			}).then(searchedUsers => {
-				sessionStorage.setItem(cacheKey, JSON.stringify(searchedUsers));
-				if (props.q === query) {
-					users.value = searchedUsers;
-					fetching.value = false;
+				try {
+					window.sessionStorage.setItem(cacheKey, JSON.stringify(searchedUsers));
+				} catch {
+					// Storage may be unavailable or full.
 				}
+				if (isCurrentSearch()) users.value = searchedUsers;
+			}).catch(() => {
+				if (isCurrentSearch()) users.value = [];
+			}).finally(() => {
+				if (isCurrentSearch()) fetching.value = false;
 			});
-		}
+		}, 200);
 	} else if (props.type === 'hashtag') {
 		if (!props.q || props.q === '') {
 			hashtags.value = JSON.parse(miLocalStorage.getItem('hashtags') ?? '[]');
 			fetching.value = false;
 		} else {
 			const cacheKey = `autocomplete:hashtag:${props.q}`;
-			const cache = sessionStorage.getItem(cacheKey);
+			const cache = window.sessionStorage.getItem(cacheKey);
 			if (cache) {
-				const hashtags = JSON.parse(cache);
-				hashtags.value = hashtags;
+				hashtags.value = JSON.parse(cache);
 				fetching.value = false;
 			} else {
 				misskeyApi('hashtags/search', {
 					query: props.q,
 					limit: 30,
 				}).then(searchedHashtags => {
-					hashtags.value = searchedHashtags as any[];
+					hashtags.value = searchedHashtags;
 					fetching.value = false;
 					// キャッシュ
-					sessionStorage.setItem(cacheKey, JSON.stringify(searchedHashtags));
+					window.sessionStorage.setItem(cacheKey, JSON.stringify(searchedHashtags));
 				});
 			}
 		}
@@ -298,8 +312,8 @@ function exec() {
 			return;
 		}
 
-		mfmTags.value = MFM_TAGS.filter(tag => tag.startsWith(props.q ?? ''));
-	} else if (props.type === 'mfmParam') {
+		mfmTags.value = MFM_TAGS.filter(tag => tag.startsWith(props.q));
+	} else {
 		const params = Object.hasOwn(MFM_PARAMS, props.q.tag) ? MFM_PARAMS[props.q.tag] : [];
 		mfmParams.value = params.filter(param => param.startsWith(props.q.params.at(-1) ?? ''));
 	}
@@ -319,7 +333,7 @@ function onKeydown(event: KeyboardEvent) {
 		case 'Enter':
 			if (select.value !== -1) {
 				cancel();
-				(items.value[select.value] as any).click();
+				(items.value[select.value] as HTMLElement).click();
 			} else {
 				props.close();
 			}
@@ -382,7 +396,7 @@ function applySelect() {
 
 	if (select.value !== -1) {
 		items.value[select.value].setAttribute('data-selected', 'true');
-		(items.value[select.value] as any).focus();
+		(items.value[select.value] as HTMLElement).focus();
 	}
 }
 
@@ -406,18 +420,14 @@ onMounted(() => {
 
 	window.document.body.addEventListener('mousedown', onMousedown);
 
-	nextTick(() => {
-		exec();
-
-		watch(() => props.q, () => {
-			nextTick(() => {
-				exec();
-			});
-		});
-	});
+	exec();
 });
 
+watch(() => [props.type, props.q], exec, { flush: 'post' });
+
 onBeforeUnmount(() => {
+	window.clearTimeout(userSearchTimer);
+	userSearchVersion++;
 	props.textarea.removeEventListener('keydown', onKeydown);
 
 	window.document.body.removeEventListener('mousedown', onMousedown);

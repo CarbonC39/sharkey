@@ -4,7 +4,6 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { type Config, FulltextSearchProvider } from '@/config.js';
 import { bindThis } from '@/decorators.js';
@@ -12,7 +11,6 @@ import { MiNote } from '@/models/Note.js';
 import type { NotesRepository } from '@/models/_.js';
 import { MiUser } from '@/models/_.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import { isUserRelated } from '@/misc/is-user-related.js';
 import { CacheService } from '@/core/CacheService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { IdService } from '@/core/IdService.js';
@@ -405,14 +403,17 @@ export class SearchService {
 		const visibleOffset = relevanceOrder ? pagination.offset ?? 0 : 0;
 		const batchSize = Math.min(100, Math.max(30, pagination.limit * 2));
 		const notes: MiNote[] = [];
+		const MAX_MEILISEARCH_SCAN_BATCHES = 20;
 		let skippedVisibleNotes = 0;
 		let searchOffset = 0;
+		let batches = 0;
 
 		// Meilisearch cannot apply all of Sharkey's visibility, block, mute and
 		// suspension rules. Scan candidates in provider order and calculate the
 		// public offset only after those database-side filters have run. Otherwise
 		// a filtered hit would make offset pagination duplicate or skip notes.
-		while (notes.length < pagination.limit && searchOffset < 10000) {
+		while (notes.length < pagination.limit && searchOffset < 10000 && batches < MAX_MEILISEARCH_SCAN_BATCHES) {
+			batches++;
 			const res = await this.meilisearchNoteIndex.search(q, {
 				...(relevanceOrder ? {} : { sort: [`createdAt:${opts.order ?? 'desc'}`] }),
 				matchingStrategy: 'all',

@@ -55,14 +55,13 @@ const buttonEl = useTemplateRef('buttonEl');
 const emojiName = computed(() => props.reaction.replace(/:/g, '').replace(/@\./, ''));
 const emoji = computed(() => customEmojisMap.get(emojiName.value) ?? getUnicodeEmoji(props.reaction));
 const isRemoteCustomEmoji = computed(() => /^:[^:]+@[^:.][^:]*:$/.test(props.reaction));
-const remoteCustomEmojiUrl = computed(() => props.note.reactionEmojis[props.reaction.slice(1, -1)]);
 
 const canToggle = computed(() => {
 	if (!$i) return false;
 	if (isRemoteCustomEmoji.value) {
-		return remoteCustomEmojiUrl.value != null && props.note.reactionAcceptance !== 'likeOnly';
+		return Object.hasOwn(props.note.reactionEmojis, props.reaction.slice(1, -1)) && props.note.reactionAcceptance !== 'likeOnly';
 	}
-	return emoji.value != null && checkReactionPermissions($i, props.note, emoji.value);
+	return checkReactionPermissions($i, props.note, emoji.value);
 });
 const canGetInfo = computed(() => !props.reaction.match(/@\w/) && props.reaction.includes(':'));
 
@@ -86,16 +85,12 @@ async function toggleReaction() {
 			return;
 		}
 
-		misskeyApi('notes/reactions/delete', {
-			noteId: props.note.id,
-		}).then(() => {
-			if (oldReaction !== props.reaction) {
-				misskeyApi('notes/reactions/create', {
-					noteId: props.note.id,
-					reaction: props.reaction,
-				});
-			}
-		});
+		if (oldReaction === props.reaction) {
+			misskeyApi('notes/reactions/delete', {
+				noteId: props.note.id,
+			});
+			return;
+		}
 	} else {
 		if (prefer.s.confirmOnReact) {
 			const confirm = await os.confirm({
@@ -112,14 +107,16 @@ async function toggleReaction() {
 			emit('reactionToggled', props.reaction, (props.count + 1));
 			return;
 		}
+	}
 
-		misskeyApi('notes/reactions/create', {
-			noteId: props.note.id,
-			reaction: props.reaction,
-		});
-		if (props.note.text && props.note.text.length > 100 && (Date.now() - new Date(props.note.createdAt).getTime() < 1000 * 3)) {
-			claimAchievement('reactWithoutRead');
-		}
+	misskeyApi('notes/reactions/create', {
+		noteId: props.note.id,
+		reaction: props.reaction,
+	}).catch(err => {
+		os.alert({ type: 'error', text: err.message });
+	});
+	if (!oldReaction && props.note.text && props.note.text.length > 100 && (Date.now() - new Date(props.note.createdAt).getTime() < 1000 * 3)) {
+		claimAchievement('reactWithoutRead');
 	}
 }
 
@@ -169,6 +166,8 @@ if (!mock) {
 			_cacheKey_: props.count,
 		});
 
+		const targetElement = buttonEl.value;
+		if (!targetElement) return;
 		const users = reactions.map(x => x.user);
 
 		const { dispose } = os.popup(XDetails, {
@@ -176,7 +175,7 @@ if (!mock) {
 			reaction: props.reaction,
 			users,
 			count: props.count,
-			targetElement: buttonEl.value,
+			targetElement,
 		}, {
 			closed: () => dispose(),
 		});

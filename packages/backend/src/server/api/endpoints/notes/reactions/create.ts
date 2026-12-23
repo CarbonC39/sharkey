@@ -42,6 +42,12 @@ export const meta = {
 			code: 'CANNOT_REACT_TO_RENOTE',
 			id: 'eaccdc08-ddef-43fe-908f-d108faad57f5',
 		},
+
+		cannotUseRemoteCustomEmoji: {
+			message: 'Cannot react with this remote custom emoji.',
+			code: 'CANNOT_USE_REMOTE_CUSTOM_EMOJI',
+			id: '4b8d19e5-5f93-4e28-9c6b-7b4372821e68',
+		},
 	},
 
 	// 10 calls per 5 seconds
@@ -75,6 +81,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') throw new ApiError(meta.errors.alreadyReacted);
 				if (err.id === 'e70412a4-7197-4726-8e74-f3e0deb92aa7') throw new ApiError(meta.errors.youHaveBeenBlocked);
 				if (err.id === '12c35529-3c79-4327-b1cc-e2cf63a71925') throw new ApiError(meta.errors.cannotReactToRenote);
+				if (err.id === meta.errors.cannotUseRemoteCustomEmoji.id) throw new ApiError(meta.errors.cannotUseRemoteCustomEmoji);
 				throw err;
 			});
 			return;
