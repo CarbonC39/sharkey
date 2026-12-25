@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-FileCopyrightText: Linca and other Sharkey contributors
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
@@ -270,18 +271,21 @@ export class QueryService {
 
 	@bindThis
 	public generateBlockedHostQueryForNote<E extends ObjectLiteral>(q: SelectQueryBuilder<E>, excludeAuthor?: boolean): SelectQueryBuilder<E> {
-		const checkFor = (key: 'user' | 'replyUser' | 'renoteUser') => this
-			.leftJoin(q, `note.${key}Instance`, `${key}Instance`)
-			.andWhere(new Brackets(qb => {
-				qb
-					.orWhere(`"${key}Instance" IS NULL`) // local
-					.orWhere(`"${key}Instance"."isBlocked" = false`); // not blocked
+		const checkFor = (key: 'user' | 'replyUser' | 'renoteUser') => {
+			q.andWhere(new Brackets(qb => {
+				// local or not blocked
+				qb.orWhere(`NOT EXISTS (
+					SELECT 1 FROM "instance" AS "blockedInstance"
+					WHERE "blockedInstance"."host" = note."${key}Host"
+						AND "blockedInstance"."isBlocked" = true
+				)`);
 
 				if (key !== 'user') {
 					// Don't re-check self-replies and self-renote targets
 					qb.orWhere(`note.userId = note.${key}Id`);
 				}
 			}));
+		};
 
 		if (!excludeAuthor) {
 			checkFor('user');
@@ -294,9 +298,16 @@ export class QueryService {
 
 	@bindThis
 	public generateSilencedUserQueryForNotes<E extends ObjectLiteral>(q: SelectQueryBuilder<E>, me?: { id: MiUser['id'] } | null, excludeAuthor = false): SelectQueryBuilder<E> {
+		// Keep local notes, but require a known, unsilenced instance for remote hosts.
+		// An uncorrelated subquery lets PostgreSQL hash the allowed hosts once per check.
+		const isAllowedInstance = (hostProp: string) => `(
+			${hostProp} IS NULL OR ${hostProp} IN (
+				SELECT "host" FROM "instance" WHERE "isSilenced" = false
+			)
+		)`;
+
 		const checkFor = (key: 'user' | 'replyUser' | 'renoteUser', userKey: 'note.user' | 'reply.user' | 'renote.user') => {
 			// These are de-duplicated, since most call sites already provide some of them.
-			this.leftJoin(q, `note.${key}Instance`, `${key}Instance`); // note->instance
 			this.leftJoin(q, userKey, key); // note->user
 
 			q.andWhere(new Brackets(qb => {
@@ -306,9 +317,7 @@ export class QueryService {
 				// case 2: user not silenced AND (instance not silenced OR instance is local)
 				qb.orWhere(new Brackets(qbb => qbb
 					.andWhere(`"${key}"."isSilenced" = false`)
-					.andWhere(new Brackets(qbbb => qbbb
-						.orWhere(`"${key}Instance"."isSilenced" = false`)
-						.orWhere(`"note"."${key}Host" IS NULL`)))));
+					.andWhere(isAllowedInstance(`note."${key}Host"`))));
 
 				if (me) {
 					// case 3: we are the author
@@ -326,8 +335,6 @@ export class QueryService {
 		};
 
 		const checkForRenote = (_q: WhereExpressionBuilder, key: 'replyUser' | 'renoteUser', userRel: 'renoteReply.user' | 'renoteRenote.user', userAlias: 'renoteReplyUser' | 'renoteRenoteUser') => {
-			const instanceAlias = `${userAlias}Instance`;
-			this.leftJoin(q, `renote.${key}Instance`, instanceAlias); // note->instance
 			this.leftJoin(q, userRel, userAlias); // note->user
 
 			_q.andWhere(new Brackets(qb => {
@@ -337,9 +344,7 @@ export class QueryService {
 				// case 2: user not silenced AND (instance not silenced OR instance is local)
 				qb.orWhere(new Brackets(qbb => qbb
 					.andWhere(`"${userAlias}"."isSilenced" = false`)
-					.andWhere(new Brackets(qbbb => qbbb
-						.orWhere(`"${instanceAlias}"."isSilenced" = false`)
-						.orWhere(`"renote"."${key}Host" IS NULL`)))));
+					.andWhere(isAllowedInstance(`renote."${key}Host"`))));
 
 				if (me) {
 					// case 3: we are the author

@@ -96,8 +96,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			query
 				.leftJoin('(select "host" from "instance" where "isBubbled" = true)', 'bubbleInstance', '"bubbleInstance"."host" = "note"."userHost"')
 				.andWhere('"bubbleInstance" IS NOT NULL');
-			this.queryService
-				.leftJoin(query, 'note.userInstance', 'userInstance');
 
 			this.queryService.generateExcludedRepliesQueryForNotes(query, me);
 			this.queryService.generateBlockedHostQueryForNote(query);
