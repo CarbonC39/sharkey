@@ -222,6 +222,9 @@ export class UserSearchService {
 	}> = {}) {
 		const activeThreshold = new Date(this.timeService.now - (1000 * 60 * 60 * 24 * 30)); // 30日
 
+		// Keep user input literal, including @handles and punctuation.
+		const pgroonga = this.config.fulltextSearch?.provider === 'sqlPgroonga' && query.length > 0;
+		const pattern = pgroonga ? query : '%' + sqlLikeEscape(query) + '%';
 		const isUsername = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
 
 		let users: MiUser[] = [];
@@ -232,7 +235,7 @@ export class UserSearchService {
 
 		const nameQuery = this.usersRepository.createQueryBuilder('user')
 			.where(new Brackets(qb => {
-				qb.where('user.name ILIKE :query', { query: '%' + sqlLikeEscape(query) + '%' });
+				qb.where(pgroonga ? 'CAST(user.name AS text) &@ :query' : 'user.name ILIKE :query', { query: pattern });
 
 				if (isUsername) {
 					qb.orWhere('user.usernameLower LIKE :username', { username: sqlLikeEscape(query.replace('@', '').toLowerCase()) + '%' });
@@ -267,7 +270,7 @@ export class UserSearchService {
 		if (users.length < (options.limit ?? 30)) {
 			const profQuery = this.userProfilesRepository.createQueryBuilder('prof')
 				.select('prof.userId')
-				.where('prof.description ILIKE :query', { query: '%' + sqlLikeEscape(query) + '%' });
+				.where(pgroonga ? 'prof.description &@ :query' : 'prof.description ILIKE :query', { query: pattern });
 
 			if (mutingQuery) {
 				profQuery.andWhere(`prof.userId NOT IN (${mutingQuery.getQuery()})`);

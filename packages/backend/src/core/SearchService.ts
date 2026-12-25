@@ -253,9 +253,7 @@ export class SearchService {
 			case 'sqlLike':
 			case 'sqlPgroonga':
 			case 'sqlTsvector': {
-				// ほとんど内容に差がないのでsqlLikeとsqlPgroongaを同じ処理にしている.
-				// 今後の拡張で差が出る用であれば関数を分ける.
-				return await this.searchNoteByLike(q, me, opts, pagination);
+				return await this.searchNoteBySql(q, me, opts, pagination);
 			}
 			case 'meilisearch': {
 				return await this.searchNoteByMeiliSearch(q, me, opts, pagination);
@@ -269,7 +267,7 @@ export class SearchService {
 	}
 
 	@bindThis
-	private async searchNoteByLike(
+	private async searchNoteBySql(
 		q: string,
 		me: MiUser | null,
 		opts: SearchOpts,
@@ -294,7 +292,15 @@ export class SearchService {
 			.leftJoinAndSelect('renote.user', 'renoteUser');
 
 		if (this.config.fulltextSearch?.provider === 'sqlPgroonga') {
-			query.andWhere('note.text &@~ :q', { q });
+			// Materialize hits before joining users, so host filters cannot rescan the
+			// full-text index per user. Compute scores in the scan that owns the match.
+			const matches = this.notesRepository.createQueryBuilder('hit')
+				.select('hit.id', 'id')
+				.where('ARRAY[hit.text, hit.cw] &@~ :q', { q });
+			if (relevanceOrder) matches.addSelect('pgroonga_score(hit.tableoid, hit.ctid)', 'score');
+
+			query.addCommonTableExpression(matches, 'search_hits', { materialized: true })
+				.innerJoin('search_hits', 'matches', 'matches.id = note.id');
 		} else if (this.config.fulltextSearch?.provider === 'sqlTsvector') {
 			query.andWhere('note.tsvector_embedding @@ websearch_to_tsquery(:q)', { q });
 		} else {
@@ -328,7 +334,7 @@ export class SearchService {
 					.addOrderBy('note.id', 'DESC');
 			} else if (this.config.fulltextSearch?.provider === 'sqlPgroonga') {
 				query
-					.addSelect('pgroonga_score(note.tableoid, note.ctid)', 'search_relevance')
+					.addSelect('matches.score', 'search_relevance')
 					.orderBy('search_relevance', 'DESC')
 					.addOrderBy('note.id', 'DESC');
 			} else {
